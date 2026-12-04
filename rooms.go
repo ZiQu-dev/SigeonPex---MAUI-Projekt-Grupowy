@@ -137,6 +137,8 @@ func (r *room) handle(c *client, in inbound) {
 		r.broadcastLocked(t)
 	case "typing":
 		r.sendToOthersLocked(c, outbound{Type: "typing", Text: in.Text})
+	case "sync":
+		r.sendLocked(c, r.stateLocked(t))
 	}
 }
 

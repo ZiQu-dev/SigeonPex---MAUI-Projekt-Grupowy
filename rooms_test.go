@@ -134,3 +134,20 @@ func TestRoomCodeIsValidated(t *testing.T) {
 		t.Fatalf("status = %d, want 400", resp.StatusCode)
 	}
 }
+
+func TestSyncReturnsStateToSenderOnly(t *testing.T) {
+	srv := httptest.NewServer(newMux())
+	defer srv.Close()
+
+	a := dial(t, srv, "sync")
+	b := dial(t, srv, "sync")
+	readType(t, a, "state")
+	readType(t, b, "state")
+
+	if err := a.WriteJSON(inbound{Type: "sync"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := readType(t, a, "state"); got.Wordle == nil {
+		t.Fatal("sync did not return wordle state")
+	}
+}
