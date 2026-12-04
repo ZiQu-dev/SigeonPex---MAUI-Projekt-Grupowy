@@ -41,6 +41,7 @@ type outbound struct {
 	Check    *checkResponse `json:"check,omitempty"`
 	Wordle   *wordleView    `json:"wordle,omitempty"`
 	Text     string         `json:"text,omitempty"`
+	Count    int            `json:"count,omitempty"`
 }
 
 func newHub() *hub {
@@ -98,6 +99,9 @@ func (h *hub) serveWS(w http.ResponseWriter, req *http.Request) {
 	r.mu.Lock()
 	r.clients[c] = struct{}{}
 	err = conn.WriteJSON(r.stateLocked(now()))
+	if err == nil {
+		r.broadcastPresenceLocked()
+	}
 	r.mu.Unlock()
 	if err != nil {
 		r.remove(c)
@@ -173,5 +177,13 @@ func (r *room) sendLocked(c *client, msg outbound) {
 func (r *room) remove(c *client) {
 	r.mu.Lock()
 	delete(r.clients, c)
+	r.broadcastPresenceLocked()
 	r.mu.Unlock()
+}
+
+func (r *room) broadcastPresenceLocked() {
+	msg := outbound{Type: "presence", Count: len(r.clients)}
+	for c := range r.clients {
+		r.sendLocked(c, msg)
+	}
 }

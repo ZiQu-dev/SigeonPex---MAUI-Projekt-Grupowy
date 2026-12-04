@@ -30,7 +30,7 @@ func readType(t *testing.T, conn *websocket.Conn, want string) outbound {
 		if msg.Type == want {
 			return msg
 		}
-		if msg.Type != "state" && msg.Type != "password" && msg.Type != "check" && msg.Type != "draft" && msg.Type != "typing" && msg.Type != "error" {
+		if msg.Type != "state" && msg.Type != "password" && msg.Type != "check" && msg.Type != "draft" && msg.Type != "typing" && msg.Type != "error" && msg.Type != "presence" {
 			t.Fatalf("unexpected type %q", msg.Type)
 		}
 	}
@@ -149,5 +149,25 @@ func TestSyncReturnsStateToSenderOnly(t *testing.T) {
 	}
 	if got := readType(t, a, "state"); got.Wordle == nil {
 		t.Fatal("sync did not return wordle state")
+	}
+}
+
+func TestPresenceCountsPlayers(t *testing.T) {
+	srv := httptest.NewServer(newMux())
+	defer srv.Close()
+
+	a := dial(t, srv, "obecni")
+	readType(t, a, "state")
+	if got := readType(t, a, "presence"); got.Count != 1 {
+		t.Fatalf("first presence = %d, want 1", got.Count)
+	}
+	b := dial(t, srv, "obecni")
+	if got := readType(t, a, "presence"); got.Count != 2 {
+		t.Fatalf("presence count = %d, want 2", got.Count)
+	}
+	readType(t, b, "state")
+	b.Close()
+	if got := readType(t, a, "presence"); got.Count != 1 {
+		t.Fatalf("after leave count = %d, want 1", got.Count)
 	}
 }
