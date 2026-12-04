@@ -17,11 +17,9 @@
     <ScrollView>
         <VerticalStackLayout Padding="16" Spacing="10">
 
-            <Label Text="Połączenie" Style="{StaticResource SubHeadline}" />
-            <Entry x:Name="ServerEntry" Placeholder="http://192.168.1.10:8080" Keyboard="Url" />
-            <Entry x:Name="RoomEntry" Placeholder="Kod pokoju, np. duo" />
-            <Button x:Name="ConnectButton" Text="Połącz" Clicked="OnConnectClicked" />
-            <Label x:Name="StatusLabel" Text="{Binding StatusText}" FontSize="13" Opacity="0.7" />
+            <Label x:Name="GameStatusLabel" FontSize="14" HorizontalTextAlignment="Center" />
+            <Label x:Name="GameTimerLabel" FontSize="13" Opacity="0.7" HorizontalTextAlignment="Center" />
+            <Label Text="{Binding StatusText}" FontSize="13" Opacity="0.7" HorizontalTextAlignment="Center" />
             <ActivityIndicator IsRunning="{Binding IsBusy}" IsVisible="{Binding IsBusy}" HorizontalOptions="Center" />
 
             <Label Text="Wordle" Style="{StaticResource SubHeadline}" />

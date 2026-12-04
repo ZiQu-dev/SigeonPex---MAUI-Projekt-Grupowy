@@ -1,0 +1,23 @@
+<ContentPage
+    x:Class="SigeonPex___MAUI_Projekt_Grupowy.MultiplayerPage"
+    Title="Multiplayer">
+
+    <ScrollView>
+        <VerticalStackLayout Padding="16" Spacing="12">
+
+            <Label Text="Utwórz pokój" Style="{StaticResource SubHeadline}" />
+            <Button x:Name="CreateButton" Text="Utwórz pokój" Clicked="OnCreateClicked" />
+            <Label x:Name="AddressLabel" FontSize="15" />
+            <Label x:Name="RoomCodeLabel" FontSize="15" FontAttributes="Bold" />
+            <Label x:Name="WaitLabel" FontSize="13" Opacity="0.7" />
+
+            <Label Text="Dołącz do pokoju" Style="{StaticResource SubHeadline}" />
+            <Entry x:Name="IpEntry" Placeholder="Adres IP, np. 192.168.1.10" Keyboard="Url" />
+            <Entry x:Name="JoinCodeEntry" Placeholder="Kod pokoju" />
+            <Button Text="Dołącz" Clicked="OnJoinClicked" />
+            <Label x:Name="ErrorLabel" FontSize="13" TextColor="#D9534F" />
+
+        </VerticalStackLayout>
+    </ScrollView>
+
+</ContentPage>

@@ -1,0 +1,13 @@
+<ContentPage
+    x:Class="SigeonPex___MAUI_Projekt_Grupowy.HomePage"
+    Title="Password Game">
+
+    <VerticalStackLayout Padding="24" Spacing="16" VerticalOptions="Center">
+        <Label Text="Password Game" Style="{StaticResource Headline}" HorizontalTextAlignment="Center" />
+        <Label Text="Wybierz tryb" FontSize="15" Opacity="0.7" HorizontalTextAlignment="Center" />
+        <Button Text="Solo" Clicked="OnSoloClicked" />
+        <Button Text="Multiplayer" Clicked="OnMultiplayerClicked" />
+        <Button Text="Ustawienia" Clicked="OnSettingsClicked" />
+    </VerticalStackLayout>
+
+</ContentPage>

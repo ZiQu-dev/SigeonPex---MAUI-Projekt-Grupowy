@@ -37,7 +37,8 @@ public record ServerMessage(
     [property: JsonPropertyName("password")] string? Password,
     [property: JsonPropertyName("check")] CheckResponse? Check,
     [property: JsonPropertyName("wordle")] WordleView? Wordle,
-    [property: JsonPropertyName("text")] string? Text);
+    [property: JsonPropertyName("text")] string? Text,
+    [property: JsonPropertyName("count")] int? Count);
 
 public sealed class GameClient
 {
@@ -56,6 +57,8 @@ public sealed class GameClient
     public string BaseUrl { get; private set; } = "";
 
     public bool IsConnected => _ws?.State == WebSocketState.Open;
+
+    public string Room { get; private set; } = "";
 
     public event Action<ServerMessage>? Received;
 
@@ -103,6 +106,7 @@ public sealed class GameClient
         var ws = new ClientWebSocket();
         await ws.ConnectAsync(uri, ct);
         _ws = ws;
+        Room = room;
         _ = ReceiveLoopAsync(ws);
     }
 

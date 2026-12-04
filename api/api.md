@@ -104,6 +104,7 @@ Przykład:
 | `draft` | pozostali w pokoju | `text` z oczyszczonym szkicem |
 | `typing` | pozostali w pokoju | `text`: `password` albo `draft` |
 | `error` | nadawca `guess` | `text` z komunikatem po polsku |
+| `presence` | wszyscy w pokoju | `count`: liczba graczy w pokoju (po dołączeniu i wyjściu) |
 
 Obiekt `check` ma taki sam kształt jak w `POST /check`. Obiekt `wordle`:
 

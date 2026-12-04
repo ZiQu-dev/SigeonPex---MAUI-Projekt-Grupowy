@@ -10,7 +10,7 @@ public static class MauiProgram
         var builder = MauiApp.CreateBuilder();
         builder.Services.AddSingleton(new HttpClient { Timeout = TimeSpan.FromSeconds(10) });
         builder.Services.AddSingleton<GameClient>();
-        builder.Services.AddTransient<MainPage>();
+        builder.Services.AddTransient<HomePage>();
 
         builder
             .UseMauiApp<App>()

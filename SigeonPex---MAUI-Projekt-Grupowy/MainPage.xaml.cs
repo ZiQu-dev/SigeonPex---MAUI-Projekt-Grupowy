@@ -16,7 +16,6 @@ public record RuleRow(string Symbol, string Text);
 
 public partial class MainPage : ContentPage
 {
-    private const string DefaultServer = "http://localhost:8080";
     private const int Attempts = 6;
     private const int WordLength = 5;
     private static readonly TimeSpan TypingHold = TimeSpan.FromSeconds(2.5);
@@ -41,20 +40,27 @@ public partial class MainPage : ContentPage
     private DateTime _lastTypingSent;
     private bool _applyingRemote;
     private int _ruleTotal = 46;
+    private readonly string _room;
+    private readonly DateTime _startedAt = DateTime.UtcNow;
+    private int _count = 1;
 
-    public MainPage(GameClient game)
+    public MainPage(GameClient game, string room)
     {
         InitializeComponent();
         _game = game;
-        _game.Received += OnReceived;
-        _game.Disconnected += OnDisconnected;
+        _room = room;
         BindingContext = _vm;
+        ToolbarItems.Add(new ToolbarItem
+        {
+            Text = "⚙",
+            Order = ToolbarItemOrder.Primary,
+            Priority = 0,
+            Command = new Command(async () => await Navigation.PushAsync(new SettingsPage())),
+        });
         BindableLayout.SetItemsSource(MainRules, _mainRules);
         BindableLayout.SetItemsSource(SandboxRules, _sandboxRules);
         BuildBoard();
         BuildKeyboard();
-        ServerEntry.Text = Preferences.Default.Get("server", DefaultServer);
-        RoomEntry.Text = Preferences.Default.Get("room", "");
         RenderWordle();
         UpdateEnabled();
     }
@@ -62,7 +68,18 @@ public partial class MainPage : ContentPage
     protected override void OnAppearing()
     {
         base.OnAppearing();
+        _game.Received += OnReceived;
+        _game.Disconnected += OnDisconnected;
         _ = LoadRuleTotalAsync();
+        if (_game.IsConnected && _game.Room == _room)
+        {
+            _ = TrySendAsync(c => c.RequestSyncAsync(CancellationToken.None));
+        }
+        else
+        {
+            _ = ConnectRoomAsync();
+        }
+
         if (_timer is null)
         {
             _timer = Dispatcher.CreateTimer();
@@ -71,36 +88,34 @@ public partial class MainPage : ContentPage
         }
 
         _timer.Start();
+        UpdateStatus();
     }
 
     protected override void OnDisappearing()
     {
         base.OnDisappearing();
+        _game.Received -= OnReceived;
+        _game.Disconnected -= OnDisconnected;
         _timer?.Stop();
     }
 
-    private async void OnConnectClicked(object? sender, EventArgs e)
+    private async Task ConnectRoomAsync()
     {
-        var room = RoomEntry.Text?.Trim().ToLowerInvariant() ?? "";
-        if (!HasServer() || room.Length == 0)
-        {
-            await DisplayAlert("Brakuje danych", "Podaj adres serwera i kod pokoju.", "OK");
-            return;
-        }
-
-        Preferences.Default.Set("server", ServerEntry.Text!.Trim());
-        Preferences.Default.Set("room", room);
-
-        _game.UseServer(ServerEntry.Text!);
-        ConnectButton.IsEnabled = false;
-        _vm.StatusText = "Łączenie…";
+        _game.UseServer(AppSettings.Server);
         await _vm.RunAsync(async () =>
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            await _game.ConnectAsync(room, timeout.Token);
-        }, $"Połączono z pokojem „{room}”");
-        ConnectButton.IsEnabled = true;
+            await _game.ConnectAsync(_room, timeout.Token);
+        });
+        UpdateStatus();
         UpdateEnabled();
+    }
+
+    private void UpdateStatus()
+    {
+        GameStatusLabel.Text = _game.IsConnected
+            ? $"Połączono z pokojem · gracze: {_count}"
+            : "Brak połączenia z pokojem";
     }
 
     private void OnReceived(ServerMessage message)
@@ -149,6 +164,10 @@ public partial class MainPage : ContentPage
                 }
 
                 break;
+            case "presence":
+                _count = message.Count ?? 1;
+                UpdateStatus();
+                break;
             case "error":
                 WordleStatusLabel.Text = message.Text ?? "";
                 break;
@@ -160,6 +179,7 @@ public partial class MainPage : ContentPage
     private void OnDisconnected()
     {
         _vm.StatusText = "Rozłączono z pokojem";
+        UpdateStatus();
         UpdateEnabled();
     }
 
@@ -210,7 +230,7 @@ public partial class MainPage : ContentPage
             return;
         }
 
-        _game.UseServer(ServerEntry.Text!);
+        _game.UseServer(AppSettings.Server);
         var password = SandboxEntry.Text ?? "";
         await _vm.RunAsync(async () =>
         {
@@ -334,7 +354,7 @@ public partial class MainPage : ContentPage
 
         try
         {
-            _game.UseServer(ServerEntry.Text!);
+            _game.UseServer(AppSettings.Server);
             _ruleTotal = (await _game.GetStatusAsync(CancellationToken.None)).Rules;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidDataException)
@@ -350,11 +370,9 @@ public partial class MainPage : ContentPage
             {
                 await _game.RequestSyncAsync(CancellationToken.None);
             }
-            else if (HasServer() && !string.IsNullOrWhiteSpace(RoomEntry.Text))
+            else
             {
-                _game.UseServer(ServerEntry.Text!);
-                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-                await _game.ConnectAsync(RoomEntry.Text.Trim().ToLowerInvariant(), timeout.Token);
+                await ConnectRoomAsync();
             }
         }
         catch (Exception ex)
@@ -552,6 +570,7 @@ public partial class MainPage : ContentPage
         var now = DateTime.UtcNow;
         var dots = new string('.', (int)(now.Ticks / TimeSpan.TicksPerMillisecond / 400 % 4));
 
+        GameTimerLabel.Text = "Gra trwa " + (now - _startedAt).ToString(@"mm\:ss");
         WordleTypingLabel.IsVisible = now < _typingWordleUntil;
         WordleTypingLabel.Text = "Ktoś pisze słowo" + dots;
         MainTypingLabel.IsVisible = now < _typingPasswordUntil;
@@ -614,7 +633,7 @@ public partial class MainPage : ContentPage
         }
     }
 
-    private bool HasServer() => !string.IsNullOrWhiteSpace(ServerEntry.Text);
+    private static bool HasServer() => !string.IsNullOrWhiteSpace(AppSettings.Server);
 
     private static void FillRules(ObservableCollection<RuleRow> rows, CheckResponse check)
     {

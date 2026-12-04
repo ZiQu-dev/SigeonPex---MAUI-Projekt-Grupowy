@@ -1,0 +1,15 @@
+<ContentPage
+    x:Class="SigeonPex___MAUI_Projekt_Grupowy.SettingsPage"
+    Title="Ustawienia">
+
+    <VerticalStackLayout Padding="16" Spacing="12">
+        <Label Text="Adres serwera" Style="{StaticResource SubHeadline}" />
+        <Entry x:Name="ServerEntry" Placeholder="http://192.168.1.10:8080" Keyboard="Url" />
+        <Button Text="Zapisz" Clicked="OnSaveClicked" />
+        <Label x:Name="SaveLabel" FontSize="13" Opacity="0.7" />
+
+        <Label Text="Dane" Style="{StaticResource SubHeadline}" />
+        <Button Text="Wyczyść zapamiętane wyniki" Clicked="OnClearClicked" />
+    </VerticalStackLayout>
+
+</ContentPage>
