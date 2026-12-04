@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"os"
 )
 
 type ruleResult struct {
@@ -57,6 +58,9 @@ func newMux() *http.ServeMux {
 
 func main() {
 	addr := ":8080"
+	if port := os.Getenv("PORT"); port != "" {
+		addr = ":" + port
+	}
 	log.Printf("password game API listening on %s", addr)
 	log.Fatal(http.ListenAndServe(addr, newMux()))
 }
