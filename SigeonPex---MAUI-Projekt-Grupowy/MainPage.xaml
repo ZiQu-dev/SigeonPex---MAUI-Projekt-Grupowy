@@ -14,30 +14,46 @@
     </ContentPage.Resources>
 
     <ScrollView>
-        <VerticalStackLayout Padding="16" Spacing="12">
+        <VerticalStackLayout Padding="16" Spacing="10">
 
-            <Label Text="Serwer" Style="{StaticResource SubHeadline}" />
+            <Label Text="Połączenie" Style="{StaticResource SubHeadline}" />
             <Entry x:Name="ServerEntry" Placeholder="http://192.168.1.10:8080" Keyboard="Url" />
-            <Label Text="Emulator Androida: http://10.0.2.2:8080. Telefon: adres IP komputera z API." FontSize="13" Opacity="0.7" />
             <Entry x:Name="RoomEntry" Placeholder="Kod pokoju, np. duo" />
             <Button x:Name="ConnectButton" Text="Połącz" Clicked="OnConnectClicked" />
-            <Label x:Name="StatusLabel" Text="Niepołączony" FontSize="13" Opacity="0.7" />
+            <Label x:Name="StatusLabel" Text="{Binding StatusText}" FontSize="13" Opacity="0.7" />
+            <ActivityIndicator IsRunning="{Binding IsBusy}" IsVisible="{Binding IsBusy}" HorizontalOptions="Center" />
 
             <Label Text="Wordle" Style="{StaticResource SubHeadline}" />
-            <Label x:Name="WordleLabel" Text="Wordle: ładowanie…" FontSize="22" FontAttributes="Bold" />
-            <Label x:Name="WordleTimerLabel" FontSize="13" Opacity="0.7" />
+            <Label x:Name="WordleTimerLabel" FontSize="13" Opacity="0.7" HorizontalTextAlignment="Center" />
+            <ContentView x:Name="BoardHost" HorizontalOptions="Center" />
+            <Label x:Name="WordleStatusLabel" FontAttributes="Bold" HorizontalTextAlignment="Center" />
+            <Entry x:Name="WordleInput"
+                   Placeholder="Wpisz słowo"
+                   MaxLength="5"
+                   IsEnabled="False"
+                   HorizontalTextAlignment="Center"
+                   FontAttributes="Bold"
+                   TextChanged="OnWordleInputChanged"
+                   Completed="OnWordleSubmit" />
+            <Label x:Name="WordleTypingLabel" FontSize="13" Opacity="0.7" IsVisible="False" HorizontalTextAlignment="Center" />
+            <VerticalStackLayout x:Name="KeyboardHost" Spacing="6" />
 
-            <Label Text="Hasło główne (wspólne)" Style="{StaticResource SubHeadline}" />
-            <Editor x:Name="MainEditor" Placeholder="Wpiszcie hasło do wspólnej edycji" AutoSize="TextChanges" />
-            <Button x:Name="SetMainButton" Text="Ustaw hasło główne" Clicked="OnSetMainClicked" IsEnabled="False" />
+            <Label Text="Hasło wspólne" Style="{StaticResource SubHeadline}" />
+            <Editor x:Name="MainEditor"
+                    Placeholder="Piszcie razem"
+                    AutoSize="TextChanges"
+                    IsEnabled="False"
+                    TextChanged="OnMainTextChanged" />
+            <Label x:Name="MainTypingLabel" FontSize="13" Opacity="0.7" IsVisible="False" />
             <Label x:Name="MainVerdict" FontSize="13" />
             <VerticalStackLayout x:Name="MainRules" BindableLayout.ItemTemplate="{StaticResource RuleTemplate}" />
 
             <Label Text="Piaskownica" Style="{StaticResource SubHeadline}" />
-            <Label Text="Testujesz tu hasło tylko u siebie. Główne zmienia się dopiero po kliknięciu „Zastąp”." FontSize="13" Opacity="0.7" />
+            <Label Text="Testujesz tu hasło tylko u siebie. Wspólne zmieni się dopiero po „Zastąp”."
+                   FontSize="13" Opacity="0.7" />
             <Entry x:Name="SandboxEntry" Placeholder="Wypróbuj hasło" />
             <Button Text="Sprawdź" Clicked="OnSandboxCheckClicked" />
-            <Button Text="Zastąp hasło główne" Clicked="OnSandboxPromoteClicked" />
+            <Button x:Name="PromoteButton" Text="Zastąp hasło wspólne" Clicked="OnSandboxPromoteClicked" IsEnabled="False" />
             <VerticalStackLayout x:Name="SandboxRules" BindableLayout.ItemTemplate="{StaticResource RuleTemplate}" />
 
         </VerticalStackLayout>

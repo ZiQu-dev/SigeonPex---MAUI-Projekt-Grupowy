@@ -1,49 +1,72 @@
 using System.Net.Http.Json;
 using System.Net.WebSockets;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace SigeonPex___MAUI_Projekt_Grupowy.Services;
 
-public record RuleResult(string Text, bool Passed);
+public record RuleResult(
+    [property: JsonPropertyName("text")] string Text,
+    [property: JsonPropertyName("passed")] bool Passed);
 
-public record CheckResponse(bool Valid, List<RuleResult> Rules);
+public record CheckResponse(
+    [property: JsonPropertyName("valid")] bool Valid,
+    [property: JsonPropertyName("rules")] List<RuleResult> Rules);
 
-public record WordleInfo(string Answer, int SecondsLeft);
+public record GuessResult(
+    [property: JsonPropertyName("word")] string Word,
+    [property: JsonPropertyName("marks")] List<string> Marks);
 
-public record StateMessage(string Type, string Password, CheckResponse Check);
+public record WordleView(
+    [property: JsonPropertyName("seconds_left")] int SecondsLeft,
+    [property: JsonPropertyName("max_attempts")] int MaxAttempts,
+    [property: JsonPropertyName("guesses")] List<GuessResult> Guesses,
+    [property: JsonPropertyName("draft")] string Draft,
+    [property: JsonPropertyName("solved")] bool Solved,
+    [property: JsonPropertyName("failed")] bool Failed,
+    [property: JsonPropertyName("answer")] string? Answer);
 
-public sealed class GameClient : IDisposable
+public record ServerMessage(
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("password")] string? Password,
+    [property: JsonPropertyName("check")] CheckResponse? Check,
+    [property: JsonPropertyName("wordle")] WordleView? Wordle,
+    [property: JsonPropertyName("text")] string? Text);
+
+public sealed class GameClient
 {
-    private static readonly JsonSerializerOptions Json = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
-        PropertyNameCaseInsensitive = true,
-    };
+    private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
 
     private readonly HttpClient _http;
-    private readonly Uri _baseUri;
     private readonly SemaphoreSlim _sendLock = new(1, 1);
+    private Uri? _baseUri;
     private ClientWebSocket? _ws;
 
-    public GameClient(string baseUrl)
+    public GameClient(HttpClient http)
     {
-        BaseUrl = baseUrl.Trim().TrimEnd('/');
-        _baseUri = new Uri(BaseUrl + "/");
-        _http = new HttpClient { BaseAddress = _baseUri, Timeout = TimeSpan.FromSeconds(10) };
+        _http = http;
     }
 
-    public string BaseUrl { get; }
+    public string BaseUrl { get; private set; } = "";
 
     public bool IsConnected => _ws?.State == WebSocketState.Open;
 
-    public event Action<StateMessage>? StateReceived;
+    public event Action<ServerMessage>? Received;
 
     public event Action? Disconnected;
 
-    public async Task<WordleInfo> GetWordleAsync(CancellationToken ct)
+    public void UseServer(string baseUrl)
     {
-        return await _http.GetFromJsonAsync<WordleInfo>("wordle", Json, ct)
-            ?? throw new InvalidDataException("empty /wordle response");
+        var normalized = baseUrl.Trim().TrimEnd('/');
+        if (normalized == BaseUrl)
+        {
+            return;
+        }
+
+        DisposeSocket();
+        BaseUrl = normalized;
+        _baseUri = new Uri(normalized + "/");
+        _http.BaseAddress = _baseUri;
     }
 
     public async Task<CheckResponse> CheckAsync(string password, CancellationToken ct)
@@ -51,11 +74,16 @@ public sealed class GameClient : IDisposable
         using var response = await _http.PostAsJsonAsync("check", new { password }, Json, ct);
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<CheckResponse>(Json, ct)
-            ?? throw new InvalidDataException("empty /check response");
+            ?? throw new InvalidDataException("Pusta odpowiedź serwera.");
     }
 
     public async Task ConnectAsync(string room, CancellationToken ct)
     {
+        if (_baseUri is null)
+        {
+            throw new InvalidOperationException("Najpierw podaj adres serwera.");
+        }
+
         DisposeSocket();
         var scheme = _baseUri.Scheme == "https" ? "wss" : "ws";
         var uri = new Uri($"{scheme}://{_baseUri.Authority}{_baseUri.AbsolutePath}rooms/{Uri.EscapeDataString(room)}/ws");
@@ -66,7 +94,17 @@ public sealed class GameClient : IDisposable
         _ = ReceiveLoopAsync(ws);
     }
 
-    public async Task SetMainAsync(string password, CancellationToken ct)
+    public Task SendPasswordAsync(string text, CancellationToken ct) => SendAsync("password", text, ct);
+
+    public Task SendDraftAsync(string text, CancellationToken ct) => SendAsync("draft", text, ct);
+
+    public Task SendGuessAsync(CancellationToken ct) => SendAsync("guess", "", ct);
+
+    public Task SendTypingAsync(string field, CancellationToken ct) => SendAsync("typing", field, ct);
+
+    public void Disconnect() => DisposeSocket();
+
+    private async Task SendAsync(string type, string text, CancellationToken ct)
     {
         var ws = _ws;
         if (ws is not { State: WebSocketState.Open })
@@ -74,7 +112,7 @@ public sealed class GameClient : IDisposable
             throw new InvalidOperationException("Brak połączenia z pokojem.");
         }
 
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(new { type = "set", password }, Json);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(new { type, text });
         await _sendLock.WaitAsync(ct);
         try
         {
@@ -84,15 +122,6 @@ public sealed class GameClient : IDisposable
         {
             _sendLock.Release();
         }
-    }
-
-    public void Disconnect() => DisposeSocket();
-
-    public void Dispose()
-    {
-        DisposeSocket();
-        _http.Dispose();
-        _sendLock.Dispose();
     }
 
     private async Task ReceiveLoopAsync(ClientWebSocket ws)
@@ -115,10 +144,10 @@ public sealed class GameClient : IDisposable
                     message.Write(buffer, 0, result.Count);
                 } while (!result.EndOfMessage);
 
-                var state = JsonSerializer.Deserialize<StateMessage>(message.ToArray(), Json);
-                if (state?.Type == "state")
+                var msg = JsonSerializer.Deserialize<ServerMessage>(message.ToArray(), Json);
+                if (msg is not null)
                 {
-                    StateReceived?.Invoke(state);
+                    Received?.Invoke(msg);
                 }
             }
         }

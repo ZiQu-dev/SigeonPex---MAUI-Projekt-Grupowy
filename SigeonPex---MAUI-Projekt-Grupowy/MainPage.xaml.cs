@@ -1,6 +1,11 @@
 ﻿using System.Collections.ObjectModel;
 using System.Net.WebSockets;
+using Microsoft.Maui;
+using Microsoft.Maui.Controls.Shapes;
+using Microsoft.Maui.Dispatching;
+using Microsoft.Maui.Graphics;
 using SigeonPex___MAUI_Projekt_Grupowy.Services;
+using SigeonPex___MAUI_Projekt_Grupowy.ViewModels;
 
 namespace SigeonPex___MAUI_Projekt_Grupowy;
 
@@ -9,32 +14,64 @@ public record RuleRow(string Symbol, string Text);
 public partial class MainPage : ContentPage
 {
     private const string DefaultServer = "http://localhost:8080";
+    private const int Attempts = 6;
+    private const int WordLength = 5;
+    private static readonly TimeSpan TypingHold = TimeSpan.FromSeconds(2.5);
+    private static readonly TimeSpan TypingEvery = TimeSpan.FromSeconds(1.5);
 
+    private static readonly Color CorrectColor = Color.FromArgb("#6AAA64");
+    private static readonly Color PresentColor = Color.FromArgb("#C9B458");
+    private static readonly Color AbsentColor = Color.FromArgb("#787C7E");
+
+    private readonly GameClient _game;
+    private readonly MainViewModel _vm = new();
     private readonly ObservableCollection<RuleRow> _mainRules = new();
     private readonly ObservableCollection<RuleRow> _sandboxRules = new();
-    private GameClient? _client;
-    private CancellationTokenSource? _wordleCts;
+    private readonly Border[,] _tiles = new Border[Attempts, WordLength];
+    private readonly Label[,] _letters = new Label[Attempts, WordLength];
+    private readonly Dictionary<string, Button> _keys = new();
+    private IDispatcherTimer? _timer;
+    private WordleView? _wordle;
+    private DateTime _wordleAt;
+    private DateTime _typingWordleUntil;
+    private DateTime _typingPasswordUntil;
+    private DateTime _lastTypingSent;
+    private bool _applyingRemote;
 
-    public MainPage()
+    public MainPage(GameClient game)
     {
         InitializeComponent();
+        _game = game;
+        _game.Received += OnReceived;
+        _game.Disconnected += OnDisconnected;
+        BindingContext = _vm;
         BindableLayout.SetItemsSource(MainRules, _mainRules);
         BindableLayout.SetItemsSource(SandboxRules, _sandboxRules);
+        BuildBoard();
+        BuildKeyboard();
         ServerEntry.Text = Preferences.Default.Get("server", DefaultServer);
         RoomEntry.Text = Preferences.Default.Get("room", "");
+        RenderWordle();
+        UpdateEnabled();
     }
 
     protected override void OnAppearing()
     {
         base.OnAppearing();
-        _wordleCts = new CancellationTokenSource();
-        _ = WordleLoopAsync(_wordleCts.Token);
+        if (_timer is null)
+        {
+            _timer = Dispatcher.CreateTimer();
+            _timer.Interval = TimeSpan.FromMilliseconds(250);
+            _timer.Tick += (_, _) => RefreshClock();
+        }
+
+        _timer.Start();
     }
 
     protected override void OnDisappearing()
     {
         base.OnDisappearing();
-        _wordleCts?.Cancel();
+        _timer?.Stop();
     }
 
     private async void OnConnectClicked(object? sender, EventArgs e)
@@ -49,36 +86,115 @@ public partial class MainPage : ContentPage
         Preferences.Default.Set("server", ServerEntry.Text!.Trim());
         Preferences.Default.Set("room", room);
 
+        _game.UseServer(ServerEntry.Text!);
         ConnectButton.IsEnabled = false;
-        StatusLabel.Text = "Łączenie…";
-        try
+        _vm.StatusText = "Łączenie…";
+        await _vm.RunAsync(async () =>
         {
-            var client = GetClient();
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            await client.ConnectAsync(room, timeout.Token);
-            StatusLabel.Text = $"Połączono z pokojem „{room}”";
-            SetMainButton.IsEnabled = true;
-        }
-        catch (Exception ex) when (ex is WebSocketException or HttpRequestException or UriFormatException or OperationCanceledException)
-        {
-            StatusLabel.Text = $"Nie udało się połączyć: {ex.Message}";
-        }
-        finally
-        {
-            ConnectButton.IsEnabled = true;
-        }
+            await _game.ConnectAsync(room, timeout.Token);
+        }, $"Połączono z pokojem „{room}”");
+        ConnectButton.IsEnabled = true;
+        UpdateEnabled();
     }
 
-    private async void OnSetMainClicked(object? sender, EventArgs e)
+    private void OnReceived(ServerMessage message)
     {
-        try
+        switch (message.Type)
         {
-            await RequireClient().SetMainAsync(MainEditor.Text ?? "", CancellationToken.None);
+            case "state":
+                ApplyPassword(message.Password ?? "");
+                if (message.Check is not null)
+                {
+                    ShowMainCheck(message.Check);
+                }
+
+                if (message.Wordle is not null)
+                {
+                    ApplyWordle(message.Wordle);
+                }
+
+                break;
+            case "password":
+                ApplyPassword(message.Password ?? "");
+                if (message.Check is not null)
+                {
+                    ShowMainCheck(message.Check);
+                }
+
+                break;
+            case "check":
+                if (message.Check is not null)
+                {
+                    ShowMainCheck(message.Check);
+                }
+
+                break;
+            case "draft":
+                ApplyDraft(message.Text ?? "");
+                break;
+            case "typing":
+                if (message.Text == "password")
+                {
+                    _typingPasswordUntil = DateTime.UtcNow + TypingHold;
+                }
+                else
+                {
+                    _typingWordleUntil = DateTime.UtcNow + TypingHold;
+                }
+
+                break;
+            case "error":
+                WordleStatusLabel.Text = message.Text ?? "";
+                break;
         }
-        catch (Exception ex) when (ex is InvalidOperationException or WebSocketException)
+
+        UpdateEnabled();
+    }
+
+    private void OnDisconnected()
+    {
+        _vm.StatusText = "Rozłączono z pokojem";
+        UpdateEnabled();
+    }
+
+    private void OnMainTextChanged(object? sender, TextChangedEventArgs e)
+    {
+        if (_applyingRemote)
         {
-            await DisplayAlert("Nie zapisano", ex.Message, "OK");
+            return;
         }
+
+        NotifyTyping("password");
+        var text = MainEditor.Text ?? "";
+        _ = TrySendAsync(c => c.SendPasswordAsync(text, CancellationToken.None));
+    }
+
+    private void OnWordleInputChanged(object? sender, TextChangedEventArgs e)
+    {
+        if (_applyingRemote)
+        {
+            return;
+        }
+
+        var clean = Clean(WordleInput.Text);
+        if (clean != WordleInput.Text)
+        {
+            WithRemote(() => WordleInput.Text = clean);
+        }
+
+        RenderWordle();
+        NotifyTyping("draft");
+        _ = TrySendAsync(c => c.SendDraftAsync(clean, CancellationToken.None));
+    }
+
+    private void OnWordleSubmit(object? sender, EventArgs e) => _ = SubmitGuessAsync();
+
+    private void OnSandboxPromoteClicked(object? sender, EventArgs e)
+    {
+        var text = SandboxEntry.Text ?? "";
+        WithRemote(() => MainEditor.Text = text);
+        _ = TrySendAsync(c => c.SendPasswordAsync(text, CancellationToken.None));
     }
 
     private async void OnSandboxCheckClicked(object? sender, EventArgs e)
@@ -89,111 +205,325 @@ public partial class MainPage : ContentPage
             return;
         }
 
-        try
+        _game.UseServer(ServerEntry.Text!);
+        await _vm.RunAsync(async () =>
         {
-            var result = await GetClient().CheckAsync(SandboxEntry.Text ?? "", CancellationToken.None);
+            var result = await _game.CheckAsync(SandboxEntry.Text ?? "", CancellationToken.None);
             FillRules(_sandboxRules, result);
-        }
-        catch (HttpRequestException ex)
+        });
+    }
+
+    private void OnKey(string value)
+    {
+        if (value == "ENTER")
         {
-            await DisplayAlert("Brak odpowiedzi serwera", ex.Message, "OK");
+            _ = SubmitGuessAsync();
+            return;
+        }
+
+        var current = WordleInput.Text ?? "";
+        if (value == "BACK")
+        {
+            if (current.Length > 0)
+            {
+                WordleInput.Text = current[..^1];
+            }
+        }
+        else if (current.Length < WordLength)
+        {
+            WordleInput.Text = current + value;
         }
     }
 
-    private async void OnSandboxPromoteClicked(object? sender, EventArgs e)
+    private async Task SubmitGuessAsync()
     {
+        if (!_game.IsConnected)
+        {
+            WordleStatusLabel.Text = "Najpierw połącz się z pokojem.";
+            return;
+        }
+
+        if (WordleInput.Text?.Length != WordLength)
+        {
+            WordleStatusLabel.Text = "Słowo musi mieć 5 liter.";
+            return;
+        }
+
         try
         {
-            await RequireClient().SetMainAsync(SandboxEntry.Text ?? "", CancellationToken.None);
+            await _game.SendGuessAsync(CancellationToken.None);
         }
         catch (Exception ex) when (ex is InvalidOperationException or WebSocketException)
         {
-            await DisplayAlert("Nie zastąpiono", ex.Message, "OK");
+            WordleStatusLabel.Text = ex.Message;
         }
     }
 
-    private void ApplyState(StateMessage state)
+    private void ApplyPassword(string text)
     {
-        if (!MainEditor.IsFocused)
+        if (MainEditor.Text == text)
         {
-            MainEditor.Text = state.Password;
+            return;
         }
 
-        FillRules(_mainRules, state.Check);
-        MainVerdict.Text = state.Check.Valid
-            ? "Hasło główne spełnia wszystkie reguły."
-            : "Kolejne reguły pojawią się, gdy spełnicie te wyżej.";
-    }
-
-    private void OnDisconnected()
-    {
-        SetMainButton.IsEnabled = false;
-        StatusLabel.Text = "Rozłączono z pokojem";
-    }
-
-    private async Task WordleLoopAsync(CancellationToken ct)
-    {
-        try
+        WithRemote(() =>
         {
-            while (true)
+            var caret = MainEditor.CursorPosition;
+            MainEditor.Text = text;
+            MainEditor.CursorPosition = Math.Min(caret, text.Length);
+        });
+    }
+
+    private void ApplyDraft(string text)
+    {
+        if (WordleInput.Text == text)
+        {
+            return;
+        }
+
+        WithRemote(() => WordleInput.Text = text);
+        RenderWordle();
+    }
+
+    private void ApplyWordle(WordleView view)
+    {
+        _wordle = view;
+        _wordleAt = DateTime.UtcNow;
+        ApplyDraft(view.Draft);
+        RenderWordle();
+        RefreshClock();
+    }
+
+    private void ShowMainCheck(CheckResponse check)
+    {
+        FillRules(_mainRules, check);
+        MainVerdict.Text = check.Valid
+            ? "Hasło wspólne spełnia wszystkie reguły."
+            : "Kolejne reguły odblokują się, gdy spełnicie te wyżej.";
+    }
+
+    private void BuildBoard()
+    {
+        var grid = new Grid { RowSpacing = 6, ColumnSpacing = 6 };
+        for (var col = 0; col < WordLength; col++)
+        {
+            grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+        }
+
+        for (var row = 0; row < Attempts; row++)
+        {
+            grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            for (var col = 0; col < WordLength; col++)
             {
-                if (!HasServer())
+                var letter = new Label
                 {
-                    WordleLabel.Text = "Wordle: podaj adres serwera";
-                    await Task.Delay(TimeSpan.FromSeconds(2), ct);
-                    continue;
-                }
+                    FontAttributes = FontAttributes.Bold,
+                    FontSize = 22,
+                    HorizontalTextAlignment = TextAlignment.Center,
+                    VerticalTextAlignment = TextAlignment.Center,
+                };
+                var tile = new Border
+                {
+                    StrokeThickness = 2,
+                    StrokeShape = new RoundRectangle { CornerRadius = 4 },
+                    Stroke = Colors.Gray,
+                    WidthRequest = 52,
+                    HeightRequest = 52,
+                    Content = letter,
+                };
+                _letters[row, col] = letter;
+                _tiles[row, col] = tile;
+                grid.Add(tile, col, row);
+            }
+        }
 
-                WordleInfo info;
-                try
-                {
-                    info = await GetClient().GetWordleAsync(ct);
-                }
-                catch (Exception) when (!ct.IsCancellationRequested)
-                {
-                    WordleLabel.Text = "Wordle: brak połączenia";
-                    await Task.Delay(TimeSpan.FromSeconds(3), ct);
-                    continue;
-                }
+        BoardHost.Content = grid;
+    }
 
-                for (var left = info.SecondsLeft; left >= 0; left--)
+    private void BuildKeyboard()
+    {
+        string[] rows = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"];
+        for (var i = 0; i < rows.Length; i++)
+        {
+            var keys = rows[i]
+                .Select(ch => (Label: ch.ToString(), Value: ch.ToString().ToLowerInvariant(), Span: 1.0))
+                .ToList();
+            if (i == rows.Length - 1)
+            {
+                keys.Insert(0, ("Zgadnij", "ENTER", 1.8));
+                keys.Add(("⌫", "BACK", 1.2));
+            }
+
+            var grid = new Grid { ColumnSpacing = 4 };
+            foreach (var key in keys)
+            {
+                grid.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(key.Span, GridUnitType.Star)));
+            }
+
+            for (var col = 0; col < keys.Count; col++)
+            {
+                var key = keys[col];
+                var button = new Button
                 {
-                    WordleLabel.Text = $"Wordle: {info.Answer.ToUpperInvariant()}";
-                    WordleTimerLabel.Text = $"Nowe słowo za {left / 60}:{left % 60:00}";
-                    await Task.Delay(TimeSpan.FromSeconds(1), ct);
+                    Text = key.Label,
+                    FontSize = 13,
+                    Padding = new Thickness(0),
+                    HeightRequest = 44,
+                    CornerRadius = 6,
+                    IsEnabled = false,
+                };
+                var value = key.Value;
+                button.Clicked += (_, _) => OnKey(value);
+                _keys[value] = button;
+                grid.Add(button, col);
+            }
+
+            KeyboardHost.Add(grid);
+        }
+    }
+
+    private void RenderWordle()
+    {
+        var guesses = _wordle?.Guesses ?? new List<GuessResult>();
+        var draft = (WordleInput.Text ?? "").ToUpperInvariant();
+        var best = new Dictionary<char, string>();
+        var text = TextColorForTheme();
+
+        for (var row = 0; row < Attempts; row++)
+        {
+            for (var col = 0; col < WordLength; col++)
+            {
+                var letter = _letters[row, col];
+                var tile = _tiles[row, col];
+                letter.TextColor = text;
+                if (row < guesses.Count)
+                {
+                    var guess = guesses[row];
+                    var color = ColorFor(guess.Marks[col]);
+                    letter.Text = guess.Word[col].ToString().ToUpperInvariant();
+                    letter.TextColor = Colors.White;
+                    tile.BackgroundColor = color;
+                    tile.Stroke = color;
+                }
+                else if (row == guesses.Count && col < draft.Length)
+                {
+                    letter.Text = draft[col].ToString();
+                    tile.BackgroundColor = Colors.Transparent;
+                    tile.Stroke = Colors.DimGray;
+                }
+                else
+                {
+                    letter.Text = "";
+                    tile.BackgroundColor = Colors.Transparent;
+                    tile.Stroke = Colors.Gray;
                 }
             }
         }
-        catch (OperationCanceledException)
+
+        foreach (var guess in guesses)
         {
+            for (var i = 0; i < guess.Word.Length; i++)
+            {
+                var ch = guess.Word[i];
+                var mark = guess.Marks[i];
+                if (!best.TryGetValue(ch, out var current) || Rank(mark) > Rank(current))
+                {
+                    best[ch] = mark;
+                }
+            }
+        }
+
+        foreach (var (value, button) in _keys)
+        {
+            if (value.Length == 1 && best.TryGetValue(value[0], out var mark))
+            {
+                button.BackgroundColor = ColorFor(mark);
+                button.TextColor = Colors.White;
+            }
+            else
+            {
+                button.BackgroundColor = null;
+                button.TextColor = text;
+            }
+        }
+
+        WordleStatusLabel.Text = _wordle switch
+        {
+            { Solved: true, Answer: not null } w => $"Rozwiązane! Słowo to {w.Answer.ToUpperInvariant()}.",
+            { Failed: true, Answer: not null } w => $"Tym razem nie wyszło. Słowo to {w.Answer.ToUpperInvariant()}.",
+            _ => "",
+        };
+        UpdateEnabled();
+    }
+
+    private void RefreshClock()
+    {
+        var now = DateTime.UtcNow;
+        var dots = new string('.', (int)(now.Ticks / TimeSpan.TicksPerMillisecond / 400 % 4));
+
+        WordleTypingLabel.IsVisible = now < _typingWordleUntil;
+        WordleTypingLabel.Text = "Ktoś pisze słowo" + dots;
+        MainTypingLabel.IsVisible = now < _typingPasswordUntil;
+        MainTypingLabel.Text = "Ktoś pisze hasło" + dots;
+
+        if (_wordle is null)
+        {
+            WordleTimerLabel.Text = _game.IsConnected ? "" : "Połącz się, żeby zagrać w Wordle.";
+            return;
+        }
+
+        var left = Math.Max(0, _wordle.SecondsLeft - (int)(now - _wordleAt).TotalSeconds);
+        WordleTimerLabel.Text = $"Nowe słowo za {left / 60}:{left % 60:00}";
+    }
+
+    private void UpdateEnabled()
+    {
+        var connected = _game.IsConnected;
+        var open = connected && _wordle is { Solved: false, Failed: false } or null;
+        MainEditor.IsEnabled = connected;
+        PromoteButton.IsEnabled = connected;
+        WordleInput.IsEnabled = open;
+        foreach (var key in _keys.Values)
+        {
+            key.IsEnabled = open;
+        }
+    }
+
+    private void NotifyTyping(string field)
+    {
+        if (DateTime.UtcNow - _lastTypingSent < TypingEvery)
+        {
+            return;
+        }
+
+        _lastTypingSent = DateTime.UtcNow;
+        _ = TrySendAsync(c => c.SendTypingAsync(field, CancellationToken.None));
+    }
+
+    private async Task TrySendAsync(Func<GameClient, Task> send)
+    {
+        if (!_game.IsConnected)
+        {
+            return;
+        }
+
+        await _vm.RunAsync(() => send(_game));
+    }
+
+    private void WithRemote(Action apply)
+    {
+        _applyingRemote = true;
+        try
+        {
+            apply();
+        }
+        finally
+        {
+            _applyingRemote = false;
         }
     }
 
     private bool HasServer() => !string.IsNullOrWhiteSpace(ServerEntry.Text);
-
-    private GameClient GetClient()
-    {
-        var server = ServerEntry.Text!.Trim().TrimEnd('/');
-        if (_client is null || _client.BaseUrl != server)
-        {
-            _client?.Dispose();
-            _client = new GameClient(server);
-            _client.StateReceived += ApplyState;
-            _client.Disconnected += OnDisconnected;
-        }
-
-        return _client;
-    }
-
-    private GameClient RequireClient()
-    {
-        if (_client is not { IsConnected: true })
-        {
-            throw new InvalidOperationException("Najpierw połącz się z pokojem.");
-        }
-
-        return _client;
-    }
 
     private static void FillRules(ObservableCollection<RuleRow> rows, CheckResponse check)
     {
@@ -203,4 +533,24 @@ public partial class MainPage : ContentPage
             rows.Add(new RuleRow(rule.Passed ? "✓" : "✗", rule.Text));
         }
     }
+
+    private static string Clean(string? text) =>
+        new((text ?? "").ToLowerInvariant().Where(ch => ch is >= 'a' and <= 'z').Take(WordLength).ToArray());
+
+    private static Color ColorFor(string mark) => mark switch
+    {
+        "correct" => CorrectColor,
+        "present" => PresentColor,
+        _ => AbsentColor,
+    };
+
+    private static int Rank(string mark) => mark switch
+    {
+        "correct" => 3,
+        "present" => 2,
+        _ => 1,
+    };
+
+    private static Color TextColorForTheme() =>
+        Application.Current?.RequestedTheme == AppTheme.Dark ? Colors.White : Colors.Black;
 }
