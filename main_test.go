@@ -7,13 +7,12 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 	"unicode/utf8"
 )
 
 func validPassword() string {
 	parts := []string{
-		"March", "sigma", "ohio final boss", "six seven", "🗿", "cantina", rickRoll, "39",
+		"Marzec", "sigma", "ohio final boss", "six seven", "🗿", "cantina", rickRoll, "39",
 		"skibidi toilet", currentWordle(), "sus", "bussin", "no cap", "fr fr", "slay",
 		"delulu", "NPC", "touch grass", "it's giving", "main character",
 		"ate and left no crumbs", "gigachad", "amogus", "mos eisley", "han shot first",
@@ -61,8 +60,7 @@ func TestMissingRickRollFailsThatRule(t *testing.T) {
 }
 
 func TestMissingWordleAnswerFails(t *testing.T) {
-	answer := currentWordle()
-	res := check(strings.ReplaceAll(validPassword(), answer, ""))
+	res := check(strings.ReplaceAll(validPassword(), currentWordle(), ""))
 	last := res.Rules[len(res.Rules)-1]
 	if res.Valid || last.Passed || !strings.Contains(last.Text, "Wordle") {
 		t.Fatalf("expected wordle rule to fail last, got %+v", res)
@@ -76,33 +74,11 @@ func TestPasswordWordIsBanned(t *testing.T) {
 	}
 }
 
-func TestWordleRotatesEvery5Minutes(t *testing.T) {
-	base := time.Unix(1_700_000_100, 0) // aligned to a 5-minute boundary
-	defer func() { now = time.Now }()
-
-	now = func() time.Time { return base }
-	a := currentWordle()
-	now = func() time.Time { return base.Add(4 * time.Minute) }
-	if currentWordle() != a {
-		t.Fatalf("answer changed within the same 5-minute window")
-	}
-	if got := secondsLeft(); got != 60 {
-		t.Fatalf("secondsLeft at +4m = %d, want 60", got)
-	}
-}
-
-func TestHandlers(t *testing.T) {
+func TestCheckHandler(t *testing.T) {
 	srv := newMux()
 
 	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/wordle", nil))
-	var wordle map[string]any
-	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &wordle) != nil || wordle["answer"] != currentWordle() {
-		t.Fatalf("GET /wordle: status %d body %q", rec.Code, rec.Body.String())
-	}
-
 	body, _ := json.Marshal(map[string]string{"password": validPassword()})
-	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/check", bytes.NewReader(body)))
 	var out checkResponse
 	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &out) != nil || !out.Valid {
@@ -110,8 +86,25 @@ func TestHandlers(t *testing.T) {
 	}
 
 	rec = httptest.NewRecorder()
-	srv.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/check", bytes.NewBufferString(`not json`)))
+	srv.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/check", bytes.NewBufferString(`nie json`)))
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("invalid JSON status = %d, want 400", rec.Code)
+	}
+}
+
+func TestStatusPageAndJSON(t *testing.T) {
+	srv := newMux()
+
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Reguły") {
+		t.Fatalf("GET /: status %d", rec.Code)
+	}
+
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/status", nil))
+	var st statusView
+	if err := json.Unmarshal(rec.Body.Bytes(), &st); err != nil || st.Rules != len(rules) {
+		t.Fatalf("GET /status: %q (%v)", rec.Body.String(), err)
 	}
 }

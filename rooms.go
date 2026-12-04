@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"regexp"
 	"sync"
+	"time"
 
 	"github.com/gorilla/websocket"
 )
@@ -19,8 +20,9 @@ type hub struct {
 }
 
 type room struct {
-	mu       sync.Mutex // guards password and clients; also serialises broadcasts
+	mu       sync.Mutex
 	password string
+	game     wordleGame
 	clients  map[*client]struct{}
 }
 
@@ -28,15 +30,21 @@ type client struct {
 	conn *websocket.Conn
 }
 
-type stateMsg struct {
-	Type     string        `json:"type"`
-	Password string        `json:"password"`
-	Check    checkResponse `json:"check"`
+type inbound struct {
+	Type string `json:"type"`
+	Text string `json:"text"`
 }
 
-type setMsg struct {
-	Type     string `json:"type"`
-	Password string `json:"password"`
+type outbound struct {
+	Type     string         `json:"type"`
+	Password string         `json:"password,omitempty"`
+	Check    *checkResponse `json:"check,omitempty"`
+	Wordle   *wordleView    `json:"wordle,omitempty"`
+	Text     string         `json:"text,omitempty"`
+}
+
+func newHub() *hub {
+	return &hub{rooms: map[string]*room{}}
 }
 
 func (h *hub) room(code string) *room {
@@ -45,16 +53,28 @@ func (h *hub) room(code string) *room {
 	r, ok := h.rooms[code]
 	if !ok {
 		r = &room{clients: map[*client]struct{}{}}
+		r.game.reset(now())
 		h.rooms[code] = r
 	}
 	return r
 }
 
-func (r *room) broadcastLocked() {
-	msg := stateMsg{Type: "state", Password: r.password, Check: check(r.password)}
-	for c := range r.clients {
-		if err := c.conn.WriteJSON(msg); err != nil {
-			log.Printf("room write: %v", err)
+func (h *hub) run(every time.Duration) {
+	ticker := time.NewTicker(every)
+	for range ticker.C {
+		h.mu.Lock()
+		rooms := make([]*room, 0, len(h.rooms))
+		for _, r := range h.rooms {
+			rooms = append(rooms, r)
+		}
+		h.mu.Unlock()
+
+		for _, r := range rooms {
+			r.mu.Lock()
+			if r.game.refresh(now()) {
+				r.broadcastLocked(now())
+			}
+			r.mu.Unlock()
 		}
 	}
 }
@@ -62,22 +82,22 @@ func (r *room) broadcastLocked() {
 func (h *hub) serveWS(w http.ResponseWriter, req *http.Request) {
 	code := req.PathValue("code")
 	if !roomCode.MatchString(code) {
-		http.Error(w, "room code must be 1-32 chars of a-z, 0-9 or -", http.StatusBadRequest)
+		http.Error(w, "kod pokoju: 1–32 znaki a–z, 0–9 lub -", http.StatusBadRequest)
 		return
 	}
 	conn, err := upgrader.Upgrade(w, req, nil)
 	if err != nil {
-		return // Upgrade has already written the HTTP error
+		return
 	}
 	defer conn.Close()
+	conn.SetReadLimit(4096)
 
 	r := h.room(code)
 	c := &client{conn: conn}
 
 	r.mu.Lock()
 	r.clients[c] = struct{}{}
-	msg := stateMsg{Type: "state", Password: r.password, Check: check(r.password)}
-	err = conn.WriteJSON(msg)
+	err = conn.WriteJSON(r.stateLocked(now()))
 	r.mu.Unlock()
 	if err != nil {
 		r.remove(c)
@@ -85,19 +105,66 @@ func (h *hub) serveWS(w http.ResponseWriter, req *http.Request) {
 	}
 	defer r.remove(c)
 
-	conn.SetReadLimit(4096)
 	for {
-		var in setMsg
+		var in inbound
 		if err := conn.ReadJSON(&in); err != nil {
 			return
 		}
-		if in.Type != "set" {
-			continue
+		r.handle(c, in)
+	}
+}
+
+func (r *room) handle(c *client, in inbound) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	t := now()
+	r.game.refresh(t)
+
+	switch in.Type {
+	case "password":
+		r.password = in.Text
+		res := check(r.password)
+		r.sendToOthersLocked(c, outbound{Type: "password", Password: r.password, Check: &res})
+		r.sendLocked(c, outbound{Type: "check", Check: &res})
+	case "draft":
+		r.game.setDraft(in.Text)
+		r.sendToOthersLocked(c, outbound{Type: "draft", Text: r.game.draft})
+	case "guess":
+		if err := r.game.submit(); err != nil {
+			r.sendLocked(c, outbound{Type: "error", Text: err.Error()})
+			return
 		}
-		r.mu.Lock()
-		r.password = in.Password
-		r.broadcastLocked()
-		r.mu.Unlock()
+		r.broadcastLocked(t)
+	case "typing":
+		r.sendToOthersLocked(c, outbound{Type: "typing", Text: in.Text})
+	}
+}
+
+func (r *room) sendToOthersLocked(c *client, msg outbound) {
+	for other := range r.clients {
+		if other != c {
+			r.sendLocked(other, msg)
+		}
+	}
+}
+
+func (r *room) stateLocked(t time.Time) outbound {
+	r.game.refresh(t)
+	view := r.game.view(t)
+	result := check(r.password)
+	return outbound{Type: "state", Password: r.password, Check: &result, Wordle: &view}
+}
+
+func (r *room) broadcastLocked(t time.Time) {
+	msg := r.stateLocked(t)
+	for c := range r.clients {
+		r.sendLocked(c, msg)
+	}
+}
+
+func (r *room) sendLocked(c *client, msg outbound) {
+	if err := c.conn.WriteJSON(msg); err != nil {
+		log.Printf("zapis do pokoju: %v", err)
 	}
 }
 

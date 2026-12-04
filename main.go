@@ -5,6 +5,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"time"
 )
 
 type ruleResult struct {
@@ -30,37 +31,42 @@ func check(p string) checkResponse {
 	return res
 }
 
-func newMux() *http.ServeMux {
+func newServer() (*http.ServeMux, *hub) {
 	mux := http.NewServeMux()
-	h := &hub{rooms: map[string]*room{}}
+	h := newHub()
 	mux.HandleFunc("GET /rooms/{code}/ws", h.serveWS)
-	mux.HandleFunc("GET /wordle", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"answer":       currentWordle(),
-			"seconds_left": secondsLeft(),
-		})
-	})
-	mux.HandleFunc("POST /check", func(w http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(w, r.Body, 4096)
-		var in struct {
-			Password string `json:"password"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			http.Error(w, `expected JSON body: {"password": "..."}`, http.StatusBadRequest)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(check(in.Password))
-	})
+	mux.HandleFunc("POST /check", checkHandler)
+	mux.HandleFunc("GET /status", h.statusJSON)
+	mux.HandleFunc("GET /{$}", h.index)
+	return mux, h
+}
+
+func newMux() *http.ServeMux {
+	mux, _ := newServer()
 	return mux
 }
 
+func checkHandler(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	var in struct {
+		Password string `json:"password"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		http.Error(w, `oczekiwano JSON-a: {"password": "..."}`, http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(check(in.Password))
+}
+
 func main() {
+	mux, h := newServer()
+	go h.run(time.Second)
+
 	addr := ":8080"
 	if port := os.Getenv("PORT"); port != "" {
 		addr = ":" + port
 	}
-	log.Printf("password game API listening on %s", addr)
-	log.Fatal(http.ListenAndServe(addr, newMux()))
+	log.Printf("API gry w hasło słucha na %s", addr)
+	log.Fatal(http.ListenAndServe(addr, mux))
 }

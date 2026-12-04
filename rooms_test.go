@@ -20,40 +20,104 @@ func dial(t *testing.T, srv *httptest.Server, code string) *websocket.Conn {
 	return conn
 }
 
-func readState(t *testing.T, conn *websocket.Conn) stateMsg {
+func readType(t *testing.T, conn *websocket.Conn, want string) outbound {
 	t.Helper()
-	var msg stateMsg
-	if err := conn.ReadJSON(&msg); err != nil {
-		t.Fatalf("read: %v", err)
+	for {
+		var msg outbound
+		if err := conn.ReadJSON(&msg); err != nil {
+			t.Fatalf("read: %v", err)
+		}
+		if msg.Type == want {
+			return msg
+		}
+		if msg.Type != "state" && msg.Type != "password" && msg.Type != "check" && msg.Type != "draft" && msg.Type != "typing" && msg.Type != "error" {
+			t.Fatalf("unexpected type %q", msg.Type)
+		}
 	}
-	if msg.Type != "state" {
-		t.Fatalf("type = %q, want state", msg.Type)
-	}
-	return msg
 }
 
-func TestRoomBroadcastsMainPasswordToBothPlayers(t *testing.T) {
+func TestPasswordIsSharedLive(t *testing.T) {
 	srv := httptest.NewServer(newMux())
 	defer srv.Close()
 
 	a := dial(t, srv, "duo")
 	b := dial(t, srv, "duo")
-	if got := readState(t, a); got.Password != "" {
-		t.Fatalf("new room password = %q, want empty", got.Password)
-	}
-	readState(t, b)
+	readType(t, a, "state")
+	readType(t, b, "state")
 
-	if err := a.WriteJSON(setMsg{Type: "set", Password: "March997!"}); err != nil {
+	if err := a.WriteJSON(inbound{Type: "password", Text: "Marzec"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := readType(t, b, "password"); got.Password != "Marzec" {
+		t.Fatalf("b got password %q", got.Password)
+	}
+	if got := readType(t, a, "check"); got.Check == nil || got.Check.Valid {
+		t.Fatalf("a should get its own rule result, got %+v", got.Check)
+	}
+}
+
+func TestTypingIsRelayedToTheOthers(t *testing.T) {
+	srv := httptest.NewServer(newMux())
+	defer srv.Close()
+
+	a := dial(t, srv, "pisanie")
+	b := dial(t, srv, "pisanie")
+	readType(t, a, "state")
+	readType(t, b, "state")
+
+	if err := a.WriteJSON(inbound{Type: "typing", Text: "password"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := readType(t, b, "typing"); got.Text != "password" {
+		t.Fatalf("typing field = %q", got.Text)
+	}
+}
+
+func TestGuessIsSharedAndSolves(t *testing.T) {
+	srv := httptest.NewServer(newMux())
+	defer srv.Close()
+
+	a := dial(t, srv, "wordle")
+	b := dial(t, srv, "wordle")
+	readType(t, a, "state")
+	readType(t, b, "state")
+
+	answer := currentWordle()
+	if err := a.WriteJSON(inbound{Type: "draft", Text: answer}); err != nil {
+		t.Fatal(err)
+	}
+	if got := readType(t, b, "draft"); got.Text != answer {
+		t.Fatalf("b got draft %q", got.Text)
+	}
+	if err := a.WriteJSON(inbound{Type: "guess"}); err != nil {
 		t.Fatal(err)
 	}
 	for name, conn := range map[string]*websocket.Conn{"a": a, "b": b} {
-		got := readState(t, conn)
-		if got.Password != "March997!" {
-			t.Fatalf("%s got password %q", name, got.Password)
+		got := readType(t, conn, "state")
+		if got.Wordle == nil || !got.Wordle.Solved || got.Wordle.Answer != answer {
+			t.Fatalf("%s: round not solved, got %+v", name, got.Wordle)
 		}
-		if len(got.Check.Rules) == 0 {
-			t.Fatalf("%s got no rule results", name)
-		}
+	}
+}
+
+func TestUnknownWordIsReportedOnlyToSender(t *testing.T) {
+	srv := httptest.NewServer(newMux())
+	defer srv.Close()
+
+	a := dial(t, srv, "slowo")
+	b := dial(t, srv, "slowo")
+	readType(t, a, "state")
+	readType(t, b, "state")
+
+	if err := a.WriteJSON(inbound{Type: "draft", Text: "zzzzz"}); err != nil {
+		t.Fatal(err)
+	}
+	readType(t, b, "draft")
+	if err := a.WriteJSON(inbound{Type: "guess"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := readType(t, a, "error"); !strings.Contains(got.Text, "słowniku") {
+		t.Fatalf("error text = %q", got.Text)
 	}
 }
 
