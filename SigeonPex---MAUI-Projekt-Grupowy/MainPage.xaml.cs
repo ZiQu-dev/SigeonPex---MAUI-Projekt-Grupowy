@@ -1,5 +1,8 @@
 ﻿using System.Collections.ObjectModel;
 using System.Net.WebSockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using Microsoft.Maui;
 using Microsoft.Maui.Controls.Shapes;
 using Microsoft.Maui.Dispatching;
@@ -37,6 +40,7 @@ public partial class MainPage : ContentPage
     private DateTime _typingPasswordUntil;
     private DateTime _lastTypingSent;
     private bool _applyingRemote;
+    private int _ruleTotal = 46;
 
     public MainPage(GameClient game)
     {
@@ -58,6 +62,7 @@ public partial class MainPage : ContentPage
     protected override void OnAppearing()
     {
         base.OnAppearing();
+        _ = LoadRuleTotalAsync();
         if (_timer is null)
         {
             _timer = Dispatcher.CreateTimer();
@@ -206,10 +211,21 @@ public partial class MainPage : ContentPage
         }
 
         _game.UseServer(ServerEntry.Text!);
+        var password = SandboxEntry.Text ?? "";
         await _vm.RunAsync(async () =>
         {
-            var result = await _game.CheckAsync(SandboxEntry.Text ?? "", CancellationToken.None);
-            FillRules(_sandboxRules, result);
+            try
+            {
+                var result = await _game.CheckAsync(password, CancellationToken.None);
+                SaveCache(password, result);
+                FillRules(_sandboxRules, result);
+                SandboxSource.Text = "Wynik z serwera.";
+            }
+            catch (HttpRequestException) when (LoadCache(password) is { } cached)
+            {
+                FillRules(_sandboxRules, cached);
+                SandboxSource.Text = "Brak sieci: wynik z pamięci tego urządzenia.";
+            }
         });
     }
 
@@ -289,6 +305,7 @@ public partial class MainPage : ContentPage
     {
         _wordle = view;
         _wordleAt = DateTime.UtcNow;
+        ScheduleLabel.Text = BuildSchedule(view.SecondsLeft);
         ApplyDraft(view.Draft);
         RenderWordle();
         RefreshClock();
@@ -297,9 +314,83 @@ public partial class MainPage : ContentPage
     private void ShowMainCheck(CheckResponse check)
     {
         FillRules(_mainRules, check);
+        var listed = check.Valid ? _ruleTotal : Math.Max(0, check.Rules.Count - 1);
+        RuleBar.Progress = (double)listed / _ruleTotal;
+        RuleBar.ProgressColor = ThresholdColor(RuleBar.Progress);
+        NextGoalLabel.Text = check.Valid || check.Rules.Count == 0
+            ? ""
+            : $"Najbliższy cel: {check.Rules[^1].Text}";
         MainVerdict.Text = check.Valid
             ? "Hasło wspólne spełnia wszystkie reguły."
-            : "Kolejne reguły odblokują się, gdy spełnicie te wyżej.";
+            : $"Spełnionych reguł: {listed} z {_ruleTotal}.";
+    }
+
+    private async Task LoadRuleTotalAsync()
+    {
+        if (!HasServer())
+        {
+            return;
+        }
+
+        try
+        {
+            _game.UseServer(ServerEntry.Text!);
+            _ruleTotal = (await _game.GetStatusAsync(CancellationToken.None)).Rules;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidDataException)
+        {
+        }
+    }
+
+    private async void OnRefreshing(object? sender, EventArgs e)
+    {
+        try
+        {
+            if (_game.IsConnected)
+            {
+                await _game.RequestSyncAsync(CancellationToken.None);
+            }
+            else if (HasServer() && !string.IsNullOrWhiteSpace(RoomEntry.Text))
+            {
+                _game.UseServer(ServerEntry.Text!);
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                await _game.ConnectAsync(RoomEntry.Text.Trim().ToLowerInvariant(), timeout.Token);
+            }
+        }
+        catch (Exception ex)
+        {
+            _vm.StatusText = MainViewModel.Describe(ex);
+        }
+        finally
+        {
+            Refresher.IsRefreshing = false;
+        }
+    }
+
+    private static Color ThresholdColor(double ratio) => ratio switch
+    {
+        < 0.34 => Color.FromArgb("#D9534F"),
+        < 0.67 => Color.FromArgb("#F0AD4E"),
+        _ => Color.FromArgb("#5CB85C"),
+    };
+
+    private static string BuildSchedule(int secondsLeft)
+    {
+        var start = DateTime.Now.AddSeconds(secondsLeft);
+        var times = Enumerable.Range(0, 6).Select(i => start.AddMinutes(5 * i).ToString("HH:mm"));
+        return "Kolejne słowa o: " + string.Join(", ", times);
+    }
+
+    private static string CacheKey(string password) =>
+        "check:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(password)));
+
+    private static void SaveCache(string password, CheckResponse result) =>
+        Preferences.Default.Set(CacheKey(password), JsonSerializer.Serialize(result));
+
+    private static CheckResponse? LoadCache(string password)
+    {
+        var raw = Preferences.Default.Get(CacheKey(password), "");
+        return raw.Length == 0 ? null : JsonSerializer.Deserialize<CheckResponse>(raw);
     }
 
     private void BuildBoard()

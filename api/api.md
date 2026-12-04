@@ -86,6 +86,7 @@ Każda wiadomość to JSON z polami `type` i `text`. Maks. 4096 bajtów; większ
 | `draft` | szkic słowa Wordle | Zapisuje szkic. Pozostali dostają `draft`. Szkic jest oczyszczany do liter `a–z`, maks. 5. |
 | `guess` | (pomijane) | Zgaduje szkic jako słowo. Wszyscy dostają `state`, a nadawca przy błędzie `error`. |
 | `typing` | `password` albo `draft` | Sygnał „ktoś pisze”. Pozostali dostają `typing` z tym samym `text`. |
+| `sync` | (pomijane) | Odsyła nadawcy aktualny `state`. Używane przez „pociągnij, aby odświeżyć”. |
 
 Przykład:
 

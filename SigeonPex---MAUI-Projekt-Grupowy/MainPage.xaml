@@ -13,6 +13,7 @@
         </ResourceDictionary>
     </ContentPage.Resources>
 
+    <RefreshView x:Name="Refresher" Refreshing="OnRefreshing">
     <ScrollView>
         <VerticalStackLayout Padding="16" Spacing="10">
 
@@ -25,6 +26,7 @@
 
             <Label Text="Wordle" Style="{StaticResource SubHeadline}" />
             <Label x:Name="WordleTimerLabel" FontSize="13" Opacity="0.7" HorizontalTextAlignment="Center" />
+            <Label x:Name="ScheduleLabel" FontSize="13" Opacity="0.7" HorizontalTextAlignment="Center" />
             <ContentView x:Name="BoardHost" HorizontalOptions="Center" />
             <Label x:Name="WordleStatusLabel" FontAttributes="Bold" HorizontalTextAlignment="Center" />
             <Entry x:Name="WordleInput"
@@ -45,7 +47,9 @@
                     IsEnabled="False"
                     TextChanged="OnMainTextChanged" />
             <Label x:Name="MainTypingLabel" FontSize="13" Opacity="0.7" IsVisible="False" />
+            <ProgressBar x:Name="RuleBar" Progress="0" />
             <Label x:Name="MainVerdict" FontSize="13" />
+            <Label x:Name="NextGoalLabel" FontSize="13" FontAttributes="Bold" />
             <VerticalStackLayout x:Name="MainRules" BindableLayout.ItemTemplate="{StaticResource RuleTemplate}" />
 
             <Label Text="Piaskownica" Style="{StaticResource SubHeadline}" />
@@ -53,10 +57,12 @@
                    FontSize="13" Opacity="0.7" />
             <Entry x:Name="SandboxEntry" Placeholder="Wypróbuj hasło" />
             <Button Text="Sprawdź" Clicked="OnSandboxCheckClicked" />
+            <Label x:Name="SandboxSource" FontSize="13" Opacity="0.7" />
             <Button x:Name="PromoteButton" Text="Zastąp hasło wspólne" Clicked="OnSandboxPromoteClicked" IsEnabled="False" />
             <VerticalStackLayout x:Name="SandboxRules" BindableLayout.ItemTemplate="{StaticResource RuleTemplate}" />
 
         </VerticalStackLayout>
     </ScrollView>
+    </RefreshView>
 
 </ContentPage>

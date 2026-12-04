@@ -26,6 +26,12 @@ public record WordleView(
     [property: JsonPropertyName("failed")] bool Failed,
     [property: JsonPropertyName("answer")] string? Answer);
 
+public record ServerStatus(
+    [property: JsonPropertyName("rules")] int Rules,
+    [property: JsonPropertyName("rooms")] int Rooms,
+    [property: JsonPropertyName("seconds_left")] int SecondsLeft,
+    [property: JsonPropertyName("guess_words")] int GuessWords);
+
 public record ServerMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("password")] string? Password,
@@ -69,6 +75,12 @@ public sealed class GameClient
         _http.BaseAddress = _baseUri;
     }
 
+    public async Task<ServerStatus> GetStatusAsync(CancellationToken ct)
+    {
+        return await _http.GetFromJsonAsync<ServerStatus>("status", Json, ct)
+            ?? throw new InvalidDataException("Pusta odpowiedź serwera.");
+    }
+
     public async Task<CheckResponse> CheckAsync(string password, CancellationToken ct)
     {
         using var response = await _http.PostAsJsonAsync("check", new { password }, Json, ct);
@@ -101,6 +113,8 @@ public sealed class GameClient
     public Task SendGuessAsync(CancellationToken ct) => SendAsync("guess", "", ct);
 
     public Task SendTypingAsync(string field, CancellationToken ct) => SendAsync("typing", field, ct);
+
+    public Task RequestSyncAsync(CancellationToken ct) => SendAsync("sync", "", ct);
 
     public void Disconnect() => DisposeSocket();
 
