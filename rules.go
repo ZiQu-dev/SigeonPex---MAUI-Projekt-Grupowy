@@ -20,14 +20,11 @@ var months = []string{"styczeń", "luty", "marzec", "kwiecień", "maj", "czerwie
 var romanToken = regexp.MustCompile(`[IVXLCDM]+`)
 var romanValid = regexp.MustCompile(`^M{0,3}(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})$`)
 
-func has(sub string) func(string) bool {
-	return func(p string) bool { return strings.Contains(strings.ToLower(p), sub) }
-}
-
-func hasAny(subs ...string) func(string) bool {
+func has(subs ...string) func(string) bool {
 	return func(p string) bool {
+		lower := strings.ToLower(p)
 		for _, s := range subs {
-			if has(s)(p) {
+			if strings.Contains(lower, s) {
 				return true
 			}
 		}
@@ -74,9 +71,7 @@ func maxRun(p string) int {
 		} else {
 			run, prev = 1, r
 		}
-		if run > best {
-			best = run
-		}
+		best = max(best, run)
 	}
 	return best
 }
@@ -115,7 +110,7 @@ var rules = []rule{
 		return strings.ContainsFunc(p, unicode.IsDigit)
 	}},
 	{"Hasło musi zawierać wielką literę.", func(p string) bool {
-		return upperCount(p) >= 1
+		return strings.ContainsFunc(p, unicode.IsUpper)
 	}},
 	{"Hasło musi zawierać znak specjalny.", func(p string) bool {
 		return strings.ContainsFunc(p, func(r rune) bool {
@@ -125,7 +120,7 @@ var rules = []rule{
 	{"Cyfry w haśle muszą dawać w sumie 25.", func(p string) bool {
 		return digitSum(p) == 25
 	}},
-	{"Hasło musi zawierać nazwę miesiąca.", hasAny(months...)},
+	{"Hasło musi zawierać nazwę miesiąca.", has(months...)},
 	{"Hasło musi zawierać liczbę rzymską.", func(p string) bool {
 		for _, tok := range romanToken.FindAllString(p, -1) {
 			if romanValid.MatchString(tok) {
@@ -134,7 +129,7 @@ var rules = []rule{
 		}
 		return false
 	}},
-	{"Hasło musi zawierać słowo z brainrotu (sigma, rizz, skibidi, gyatt, mewing, fanum tax, aura albo sigeon).", hasAny("sigma", "rizz", "skibidi", "gyatt", "mewing", "fanum tax", "aura", "sigeon")},
+	{"Hasło musi zawierać słowo z brainrotu (sigma, rizz, skibidi, gyatt, mewing, fanum tax, aura albo sigeon).", has("sigma", "rizz", "skibidi", "gyatt", "mewing", "fanum tax", "aura", "sigeon")},
 	{"Hasło musi zawierać frazę „ohio final boss”. Ohio nie jest opcjonalne.", has("ohio final boss")},
 	{"Hasło musi zawierać frazę „six seven”. Nie pytaj, co to znaczy.", has("six seven")},
 	{"Hasło musi zawierać emoji. Moai patrzy.", func(p string) bool {
@@ -150,10 +145,10 @@ var rules = []rule{
 	{"Hasło musi zawierać ten link: " + rickRoll + " (wiesz, o co chodzi).", func(p string) bool {
 		return strings.Contains(p, rickRoll)
 	}},
-	{"Hasło musi zatwierdzić sigma o 3 nad ranem. Sigma zatwierdza.", hasAny("sigma", "aura")},
+	{"Hasło musi zatwierdzić sigma o 3 nad ranem. Sigma zatwierdza.", has("sigma", "aura")},
 	{"Hasło musi zawierać frazę „skibidi toilet” na finałową walkę.", has("skibidi toilet")},
 	{"Hasło musi zawierać bieżące słowo Wordle. Zgadnij je w grze.", func(p string) bool {
-		return strings.Contains(strings.ToLower(p), currentWordle())
+		return has(currentWordle())(p)
 	}},
 	{"Hasło musi zawierać „sus”. Sus.", has("sus")},
 	{"Hasło musi zawierać „bussin”. Bez ściemy.", has("bussin")},
@@ -173,7 +168,7 @@ var rules = []rule{
 	{"Hasło musi zawierać „kessel run”. Dwanaście parseków to nie jednostka czasu.", has("kessel run")},
 	{"Hasło musi zawierać „jabba”. Jabba chce swojego.", has("jabba")},
 	{"Hasło musi zawierać „bruh”. Bruh.", has("bruh")},
-	{"Hasło musi zawierać „lol” albo „lmao”. Śmiech to zgoda.", hasAny("lol", "lmao")},
+	{"Hasło musi zawierać „lol” albo „lmao”. Śmiech to zgoda.", has("lol", "lmao")},
 	{"Hasło musi zawierać „ratio”. Zratioowany.", has("ratio")},
 	{"Hasło musi zawierać co najmniej 3 wielkie litery. Krzyk to funkcja.", func(p string) bool {
 		return upperCount(p) >= 3
@@ -192,5 +187,5 @@ var rules = []rule{
 	}},
 	{"Hasło musi zawierać znak @. Oznacz kogoś.", has("@")},
 	{"Hasło musi zawierać hashtag #. #blessed", has("#")},
-	{"Hasło musi zawierać „chad” albo „stacy”. Wybierz stronę.", hasAny("chad", "stacy")},
+	{"Hasło musi zawierać „chad” albo „stacy”. Wybierz stronę.", has("chad", "stacy")},
 }

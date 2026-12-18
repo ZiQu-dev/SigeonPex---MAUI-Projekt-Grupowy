@@ -12,8 +12,8 @@ import (
 var guessListRaw string
 
 const (
-	rotation    = 5 * time.Minute
-	maxAttempts = 6
+	rotationSeconds = 300
+	maxAttempts     = 6
 )
 
 var answers = []string{
@@ -29,21 +29,16 @@ var answers = []string{
 
 var guessList = buildGuessList(guessListRaw)
 
-var now = time.Now
-
 func buildGuessList(raw string) map[string]bool {
 	set := make(map[string]bool)
-	for _, w := range strings.Fields(raw) {
+	for _, w := range append(strings.Fields(raw), answers...) {
 		set[w] = true
-	}
-	for _, a := range answers {
-		set[a] = true
 	}
 	return set
 }
 
 func wordleBucket(t time.Time) int64 {
-	return t.Unix() / int64(rotation/time.Second)
+	return t.Unix() / rotationSeconds
 }
 
 func answerFor(bucket int64) string {
@@ -52,12 +47,11 @@ func answerFor(bucket int64) string {
 }
 
 func currentWordle() string {
-	return answerFor(wordleBucket(now()))
+	return answerFor(wordleBucket(time.Now()))
 }
 
 func secondsLeft(t time.Time) int {
-	s := int64(rotation / time.Second)
-	return int(s - t.Unix()%s)
+	return int(rotationSeconds - t.Unix()%rotationSeconds)
 }
 
 const (
@@ -116,7 +110,7 @@ type wordleGame struct {
 func (g *wordleGame) reset(t time.Time) {
 	g.bucket = wordleBucket(t)
 	g.answer = answerFor(g.bucket)
-	g.guesses = []guessResult{}
+	g.guesses = []guessResult{} // niepusta lista, żeby JSON zwrócił [] a nie null
 	g.draft = ""
 	g.solved = false
 }

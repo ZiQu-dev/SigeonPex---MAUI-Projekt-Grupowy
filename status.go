@@ -1,9 +1,9 @@
 package main
 
 import (
-	"encoding/json"
 	"html/template"
 	"net/http"
+	"time"
 )
 
 type statusView struct {
@@ -39,19 +39,17 @@ td { padding: .4rem 1.2rem .4rem 0; }
 
 func (h *hub) status() statusView {
 	h.mu.Lock()
-	rooms := len(h.rooms)
-	h.mu.Unlock()
+	defer h.mu.Unlock()
 	return statusView{
 		Rules:       len(rules),
-		Rooms:       rooms,
-		SecondsLeft: secondsLeft(now()),
+		Rooms:       len(h.rooms),
+		SecondsLeft: secondsLeft(time.Now()),
 		GuessWords:  len(guessList),
 	}
 }
 
 func (h *hub) statusJSON(w http.ResponseWriter, _ *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(h.status())
+	writeJSON(w, h.status())
 }
 
 func (h *hub) index(w http.ResponseWriter, _ *http.Request) {

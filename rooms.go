@@ -23,11 +23,7 @@ type room struct {
 	mu       sync.Mutex
 	password string
 	game     wordleGame
-	clients  map[*client]struct{}
-}
-
-type client struct {
-	conn *websocket.Conn
+	clients  map[*websocket.Conn]bool
 }
 
 type inbound struct {
@@ -53,16 +49,15 @@ func (h *hub) room(code string) *room {
 	defer h.mu.Unlock()
 	r, ok := h.rooms[code]
 	if !ok {
-		r = &room{clients: map[*client]struct{}{}}
-		r.game.reset(now())
+		r = &room{clients: map[*websocket.Conn]bool{}}
+		r.game.reset(time.Now())
 		h.rooms[code] = r
 	}
 	return r
 }
 
 func (h *hub) run(every time.Duration) {
-	ticker := time.NewTicker(every)
-	for range ticker.C {
+	for range time.Tick(every) {
 		h.mu.Lock()
 		rooms := make([]*room, 0, len(h.rooms))
 		for _, r := range h.rooms {
@@ -72,8 +67,9 @@ func (h *hub) run(every time.Duration) {
 
 		for _, r := range rooms {
 			r.mu.Lock()
-			if r.game.refresh(now()) {
-				r.broadcastLocked(now())
+			t := time.Now()
+			if r.game.refresh(t) {
+				r.broadcastLocked(r.stateLocked(t), nil)
 			}
 			r.mu.Unlock()
 		}
@@ -94,96 +90,84 @@ func (h *hub) serveWS(w http.ResponseWriter, req *http.Request) {
 	conn.SetReadLimit(4096)
 
 	r := h.room(code)
-	c := &client{conn: conn}
-
-	r.mu.Lock()
-	r.clients[c] = struct{}{}
-	err = conn.WriteJSON(r.stateLocked(now()))
-	if err == nil {
-		r.broadcastPresenceLocked()
-	}
-	r.mu.Unlock()
-	if err != nil {
-		r.remove(c)
-		return
-	}
-	defer r.remove(c)
+	r.join(conn)
+	defer r.remove(conn)
 
 	for {
 		var in inbound
 		if err := conn.ReadJSON(&in); err != nil {
 			return
 		}
-		r.handle(c, in)
+		r.handle(conn, in)
 	}
 }
 
-func (r *room) handle(c *client, in inbound) {
+func (r *room) join(c *websocket.Conn) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	t := now()
+	t := time.Now()
+	r.game.refresh(t)
+	r.clients[c] = true
+	r.sendLocked(c, r.stateLocked(t))
+	r.broadcastPresenceLocked()
+}
+
+func (r *room) remove(c *websocket.Conn) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.clients, c)
+	r.broadcastPresenceLocked()
+}
+
+func (r *room) handle(c *websocket.Conn, in inbound) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	t := time.Now()
 	r.game.refresh(t)
 
 	switch in.Type {
 	case "password":
 		r.password = in.Text
 		res := check(r.password)
-		r.sendToOthersLocked(c, outbound{Type: "password", Password: r.password, Check: &res})
+		r.broadcastLocked(outbound{Type: "password", Password: r.password, Check: &res}, c)
 		r.sendLocked(c, outbound{Type: "check", Check: &res})
 	case "draft":
 		r.game.setDraft(in.Text)
-		r.sendToOthersLocked(c, outbound{Type: "draft", Text: r.game.draft})
+		r.broadcastLocked(outbound{Type: "draft", Text: r.game.draft}, c)
 	case "guess":
 		if err := r.game.submit(); err != nil {
 			r.sendLocked(c, outbound{Type: "error", Text: err.Error()})
 			return
 		}
-		r.broadcastLocked(t)
+		r.broadcastLocked(r.stateLocked(t), nil)
 	case "typing":
-		r.sendToOthersLocked(c, outbound{Type: "typing", Text: in.Text})
+		r.broadcastLocked(outbound{Type: "typing", Text: in.Text}, c)
 	case "sync":
 		r.sendLocked(c, r.stateLocked(t))
 	}
 }
 
-func (r *room) sendToOthersLocked(c *client, msg outbound) {
-	for other := range r.clients {
-		if other != c {
-			r.sendLocked(other, msg)
-		}
-	}
-}
-
 func (r *room) stateLocked(t time.Time) outbound {
-	r.game.refresh(t)
 	view := r.game.view(t)
 	result := check(r.password)
 	return outbound{Type: "state", Password: r.password, Check: &result, Wordle: &view}
 }
 
-func (r *room) broadcastLocked(t time.Time) {
-	msg := r.stateLocked(t)
+// Zapisy do połączeń tylko pod r.mu: gorilla/websocket nie obsługuje równoległych zapisów.
+func (r *room) broadcastLocked(msg outbound, except *websocket.Conn) {
 	for c := range r.clients {
-		r.sendLocked(c, msg)
+		if c != except {
+			r.sendLocked(c, msg)
+		}
 	}
-}
-
-func (r *room) sendLocked(c *client, msg outbound) {
-	if err := c.conn.WriteJSON(msg); err != nil {
-		log.Printf("zapis do pokoju: %v", err)
-	}
-}
-
-func (r *room) remove(c *client) {
-	r.mu.Lock()
-	delete(r.clients, c)
-	r.broadcastPresenceLocked()
-	r.mu.Unlock()
 }
 
 func (r *room) broadcastPresenceLocked() {
-	msg := outbound{Type: "presence", Count: len(r.clients)}
-	for c := range r.clients {
-		r.sendLocked(c, msg)
+	r.broadcastLocked(outbound{Type: "presence", Count: len(r.clients)}, nil)
+}
+
+func (r *room) sendLocked(c *websocket.Conn, msg outbound) {
+	if err := c.WriteJSON(msg); err != nil {
+		log.Printf("zapis do pokoju: %v", err)
 	}
 }

@@ -75,7 +75,7 @@ func TestPasswordWordIsBanned(t *testing.T) {
 }
 
 func TestCheckHandler(t *testing.T) {
-	srv := newMux()
+	srv := newMux(newHub())
 
 	rec := httptest.NewRecorder()
 	body, _ := json.Marshal(map[string]string{"password": validPassword()})
@@ -93,7 +93,7 @@ func TestCheckHandler(t *testing.T) {
 }
 
 func TestStatusPageAndJSON(t *testing.T) {
-	srv := newMux()
+	srv := newMux(newHub())
 
 	rec := httptest.NewRecorder()
 	srv.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))

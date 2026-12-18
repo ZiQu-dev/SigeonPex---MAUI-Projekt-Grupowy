@@ -31,19 +31,18 @@ func check(p string) checkResponse {
 	return res
 }
 
-func newServer() (*http.ServeMux, *hub) {
+func newMux(h *hub) *http.ServeMux {
 	mux := http.NewServeMux()
-	h := newHub()
 	mux.HandleFunc("GET /rooms/{code}/ws", h.serveWS)
 	mux.HandleFunc("POST /check", checkHandler)
 	mux.HandleFunc("GET /status", h.statusJSON)
 	mux.HandleFunc("GET /{$}", h.index)
-	return mux, h
+	return mux
 }
 
-func newMux() *http.ServeMux {
-	mux, _ := newServer()
-	return mux
+func writeJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(v)
 }
 
 func checkHandler(w http.ResponseWriter, r *http.Request) {
@@ -55,18 +54,18 @@ func checkHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `oczekiwano JSON-a: {"password": "..."}`, http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(check(in.Password))
+	writeJSON(w, check(in.Password))
 }
 
 func main() {
-	mux, h := newServer()
+	h := newHub()
 	go h.run(time.Second)
 
-	addr := ":8080"
-	if port := os.Getenv("PORT"); port != "" {
-		addr = ":" + port
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8080"
 	}
+	addr := ":" + port
 	log.Printf("API gry w hasło słucha na %s", addr)
-	log.Fatal(http.ListenAndServe(addr, mux))
+	log.Fatal(http.ListenAndServe(addr, newMux(h)))
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -20,8 +21,21 @@ func dial(t *testing.T, srv *httptest.Server, code string) *websocket.Conn {
 	return conn
 }
 
+// pair łączy dwóch graczy z tym samym pokojem i czeka na ich pierwszy stan.
+func pair(t *testing.T, code string) (*websocket.Conn, *websocket.Conn) {
+	t.Helper()
+	srv := httptest.NewServer(newMux(newHub()))
+	t.Cleanup(srv.Close)
+	a := dial(t, srv, code)
+	b := dial(t, srv, code)
+	readType(t, a, "state")
+	readType(t, b, "state")
+	return a, b
+}
+
 func readType(t *testing.T, conn *websocket.Conn, want string) outbound {
 	t.Helper()
+	serverTypes := []string{"state", "password", "check", "draft", "typing", "error", "presence"}
 	for {
 		var msg outbound
 		if err := conn.ReadJSON(&msg); err != nil {
@@ -30,20 +44,14 @@ func readType(t *testing.T, conn *websocket.Conn, want string) outbound {
 		if msg.Type == want {
 			return msg
 		}
-		if msg.Type != "state" && msg.Type != "password" && msg.Type != "check" && msg.Type != "draft" && msg.Type != "typing" && msg.Type != "error" && msg.Type != "presence" {
+		if !slices.Contains(serverTypes, msg.Type) {
 			t.Fatalf("unexpected type %q", msg.Type)
 		}
 	}
 }
 
 func TestPasswordIsSharedLive(t *testing.T) {
-	srv := httptest.NewServer(newMux())
-	defer srv.Close()
-
-	a := dial(t, srv, "duo")
-	b := dial(t, srv, "duo")
-	readType(t, a, "state")
-	readType(t, b, "state")
+	a, b := pair(t, "duo")
 
 	if err := a.WriteJSON(inbound{Type: "password", Text: "Marzec"}); err != nil {
 		t.Fatal(err)
@@ -57,13 +65,7 @@ func TestPasswordIsSharedLive(t *testing.T) {
 }
 
 func TestTypingIsRelayedToTheOthers(t *testing.T) {
-	srv := httptest.NewServer(newMux())
-	defer srv.Close()
-
-	a := dial(t, srv, "pisanie")
-	b := dial(t, srv, "pisanie")
-	readType(t, a, "state")
-	readType(t, b, "state")
+	a, b := pair(t, "pisanie")
 
 	if err := a.WriteJSON(inbound{Type: "typing", Text: "password"}); err != nil {
 		t.Fatal(err)
@@ -74,13 +76,7 @@ func TestTypingIsRelayedToTheOthers(t *testing.T) {
 }
 
 func TestGuessIsSharedAndSolves(t *testing.T) {
-	srv := httptest.NewServer(newMux())
-	defer srv.Close()
-
-	a := dial(t, srv, "wordle")
-	b := dial(t, srv, "wordle")
-	readType(t, a, "state")
-	readType(t, b, "state")
+	a, b := pair(t, "wordle")
 
 	answer := currentWordle()
 	if err := a.WriteJSON(inbound{Type: "draft", Text: answer}); err != nil {
@@ -101,13 +97,7 @@ func TestGuessIsSharedAndSolves(t *testing.T) {
 }
 
 func TestUnknownWordIsReportedOnlyToSender(t *testing.T) {
-	srv := httptest.NewServer(newMux())
-	defer srv.Close()
-
-	a := dial(t, srv, "slowo")
-	b := dial(t, srv, "slowo")
-	readType(t, a, "state")
-	readType(t, b, "state")
+	a, b := pair(t, "slowo")
 
 	if err := a.WriteJSON(inbound{Type: "draft", Text: "zzzzz"}); err != nil {
 		t.Fatal(err)
@@ -122,7 +112,7 @@ func TestUnknownWordIsReportedOnlyToSender(t *testing.T) {
 }
 
 func TestRoomCodeIsValidated(t *testing.T) {
-	srv := httptest.NewServer(newMux())
+	srv := httptest.NewServer(newMux(newHub()))
 	defer srv.Close()
 
 	resp, err := http.Get(srv.URL + "/rooms/BAD%20CODE/ws")
@@ -136,13 +126,7 @@ func TestRoomCodeIsValidated(t *testing.T) {
 }
 
 func TestSyncReturnsStateToSenderOnly(t *testing.T) {
-	srv := httptest.NewServer(newMux())
-	defer srv.Close()
-
-	a := dial(t, srv, "sync")
-	b := dial(t, srv, "sync")
-	readType(t, a, "state")
-	readType(t, b, "state")
+	a, _ := pair(t, "sync")
 
 	if err := a.WriteJSON(inbound{Type: "sync"}); err != nil {
 		t.Fatal(err)
@@ -153,7 +137,7 @@ func TestSyncReturnsStateToSenderOnly(t *testing.T) {
 }
 
 func TestPresenceCountsPlayers(t *testing.T) {
-	srv := httptest.NewServer(newMux())
+	srv := httptest.NewServer(newMux(newHub()))
 	defer srv.Close()
 
 	a := dial(t, srv, "obecni")
