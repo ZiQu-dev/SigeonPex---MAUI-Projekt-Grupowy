@@ -3,7 +3,7 @@
     xmlns:controls="clr-namespace:SigeonPex___MAUI_Projekt_Grupowy.Controls"
     Title="Password Game">
 
-    <VerticalStackLayout Padding="16" Spacing="28" VerticalOptions="Center">
+    <VerticalStackLayout Padding="16" Spacing="28" VerticalOptions="Center" MaximumWidthRequest="720">
         <VerticalStackLayout Spacing="6">
             <Label Text="Password Game" Style="{StaticResource Headline}" FontSize="40" />
             <Label Text="Wspólne hasło i Wordle. Graj sam albo z innymi." Style="{StaticResource Helper}" FontSize="16" />

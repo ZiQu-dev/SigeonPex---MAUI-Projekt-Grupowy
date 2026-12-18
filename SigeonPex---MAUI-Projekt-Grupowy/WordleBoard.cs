@@ -73,8 +73,16 @@ public sealed class WordleBoard
         foreach (var (value, button) in _keys)
         {
             var mark = value.Length == 1 && best.TryGetValue(value[0], out var known) ? known : null;
-            button.BackgroundColor = mark is null ? null : ColorFor(mark);
-            button.TextColor = mark is null ? text : Colors.White;
+            if (mark is null)
+            {
+                button.ClearValue(VisualElement.BackgroundColorProperty);
+                button.ClearValue(Button.TextColorProperty);
+            }
+            else
+            {
+                button.BackgroundColor = ColorFor(mark);
+                button.TextColor = Colors.White;
+            }
         }
     }
 

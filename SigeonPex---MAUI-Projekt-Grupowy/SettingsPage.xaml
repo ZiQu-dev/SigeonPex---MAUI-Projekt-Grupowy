@@ -3,7 +3,7 @@
     xmlns:controls="clr-namespace:SigeonPex___MAUI_Projekt_Grupowy.Controls"
     Title="Ustawienia">
 
-    <VerticalStackLayout Padding="16" Spacing="24">
+    <VerticalStackLayout Padding="16" Spacing="24" MaximumWidthRequest="720">
 
         <VerticalStackLayout Spacing="12">
             <controls:SectionHeader Title="Adres serwera" IconSource="ion_link_outline.png" />

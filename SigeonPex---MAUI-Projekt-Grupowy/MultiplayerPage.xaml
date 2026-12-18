@@ -4,14 +4,14 @@
     Title="Multiplayer">
 
     <ScrollView>
-        <VerticalStackLayout Padding="16" Spacing="24">
+        <VerticalStackLayout Padding="16" Spacing="24" MaximumWidthRequest="720">
 
             <VerticalStackLayout Spacing="12">
                 <controls:SectionHeader Title="Utwórz pokój" IconSource="ion_add_circle_outline.png" />
                 <Border Style="{StaticResource Card}">
                     <VerticalStackLayout Spacing="12">
                         <Button x:Name="CreateButton" Text="Utwórz pokój" Style="{StaticResource PrimaryButton}" Clicked="OnCreateClicked" />
-                        <Border Style="{StaticResource Field}" Padding="16,12">
+                        <Border x:Name="RoomInfo" Style="{StaticResource Field}" Padding="16,12" IsVisible="False">
                             <VerticalStackLayout Spacing="4">
                                 <Label x:Name="AddressLabel" Style="{StaticResource BigValue}" FontSize="24" />
                                 <Label x:Name="RoomCodeLabel" Style="{StaticResource BigValue}" FontSize="24" />

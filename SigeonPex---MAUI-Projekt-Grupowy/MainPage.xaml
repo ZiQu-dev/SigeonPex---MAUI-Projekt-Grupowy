@@ -16,7 +16,7 @@
 
     <RefreshView x:Name="Refresher" Refreshing="OnRefreshing">
     <ScrollView>
-        <VerticalStackLayout Padding="16" Spacing="24">
+        <VerticalStackLayout Padding="16" Spacing="24" MaximumWidthRequest="720">
 
             <Border Style="{StaticResource Card}">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" RowDefinitions="Auto,Auto" RowSpacing="8">
@@ -53,7 +53,7 @@
                                    Completed="OnWordleSubmit" />
                         </Border>
                         <Label x:Name="WordleTypingLabel" Style="{StaticResource Helper}" IsVisible="False" HorizontalTextAlignment="Center" />
-                        <VerticalStackLayout x:Name="KeyboardHost" Spacing="6" />
+                        <VerticalStackLayout x:Name="KeyboardHost" Spacing="6" MaximumWidthRequest="560" />
                     </VerticalStackLayout>
                 </Border>
             </VerticalStackLayout>

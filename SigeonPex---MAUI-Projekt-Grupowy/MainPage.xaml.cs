@@ -89,10 +89,12 @@ public partial class MainPage : ContentPage
     private async Task ConnectRoomAsync()
     {
         _game.UseServer(AppSettings.Server);
+        _vm.StatusText = "Łączenie…";
         await _vm.RunAsync(async () =>
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             await _game.ConnectAsync(_room, timeout.Token);
+            _vm.StatusText = "";
         });
         UpdateStatus();
         UpdateEnabled();

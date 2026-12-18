@@ -38,6 +38,7 @@ public partial class MultiplayerPage : ContentPage
         var code = AppSettings.NewRoomCode();
         _hostCode = code;
         AddressLabel.Text = $"Adres IP: {AppSettings.LanAddress()}";
+        RoomInfo.IsVisible = true;
         RoomCodeLabel.Text = $"Kod pokoju: {code}";
         WaitLabel.Text = "Łączenie z serwerem…";
         CreateButton.IsEnabled = false;
