@@ -32,7 +32,10 @@ i pokazywanie, kiedy ktoś pisze.
 **Strona 2: Hasło wspólne i piaskownica.** Wspólne hasło edytowane na żywo, lista reguł z wynikiem, osobna
 piaskownica do testów i przycisk „Zastąp hasło wspólne”.
 
-Stan: w aplikacji jest na razie jedna strona z tymi sekcjami. Podział na dwie strony to dalszy krok.
+Stan: aplikacja ma cztery ekrany. Start (Solo, Multiplayer, Ustawienia), Multiplayer (utworzenie pokoju albo dołączenie
+kodem i adresem IP), Ustawienia (adres serwera) i ekran gry. Ekran gry ma status połączenia, Wordle, wspólne hasło,
+pasek postępu, najbliższy cel i piaskownicę na jednej stronie, bez podziału na dwie strony z planu. Adres serwera
+i kod pokoju nie są już na ekranie gry, tylko w Ustawieniach i na ekranie Multiplayer.
 
 ## Zatwierdzenie
 
