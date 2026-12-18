@@ -46,6 +46,7 @@ public sealed class GameClient
 
     private readonly HttpClient _http;
     private readonly SemaphoreSlim _sendLock = new(1, 1);
+    private string _baseUrl = "";
     private Uri? _baseUri;
     private ClientWebSocket? _ws;
 
@@ -53,8 +54,6 @@ public sealed class GameClient
     {
         _http = http;
     }
-
-    public string BaseUrl { get; private set; } = "";
 
     public bool IsConnected => _ws?.State == WebSocketState.Open;
 
@@ -67,13 +66,13 @@ public sealed class GameClient
     public void UseServer(string baseUrl)
     {
         var normalized = baseUrl.Trim().TrimEnd('/');
-        if (normalized == BaseUrl)
+        if (normalized == _baseUrl)
         {
             return;
         }
 
         DisposeSocket();
-        BaseUrl = normalized;
+        _baseUrl = normalized;
         _baseUri = new Uri(normalized + "/");
         _http.BaseAddress = _baseUri;
     }

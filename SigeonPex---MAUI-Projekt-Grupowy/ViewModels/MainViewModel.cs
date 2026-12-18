@@ -25,16 +25,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
         set => Set(ref _statusText, value);
     }
 
-    public async Task RunAsync(Func<Task> work, string? successText = null)
+    public async Task RunAsync(Func<Task> work)
     {
         IsBusy = true;
         try
         {
             await work();
-            if (successText is not null)
-            {
-                StatusText = successText;
-            }
         }
         catch (Exception ex)
         {

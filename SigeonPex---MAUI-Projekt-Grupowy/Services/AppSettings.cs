@@ -1,6 +1,9 @@
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 
 namespace SigeonPex___MAUI_Projekt_Grupowy.Services;
 
@@ -20,6 +23,15 @@ public static class AppSettings
         SaveServer(server);
     }
 
+    public static void SaveCheck(string password, CheckResponse result) =>
+        Preferences.Default.Set(CheckKey(password), JsonSerializer.Serialize(result));
+
+    public static CheckResponse? LoadCheck(string password)
+    {
+        var raw = Preferences.Default.Get(CheckKey(password), "");
+        return raw.Length == 0 ? null : JsonSerializer.Deserialize<CheckResponse>(raw);
+    }
+
     public static string NewRoomCode() => Guid.NewGuid().ToString("N")[..8];
 
     public static string NewSoloRoom() => "solo-" + NewRoomCode();
@@ -34,6 +46,9 @@ public static class AppSettings
 
         return value.Contains(':') ? "http://" + value : "http://" + value + ":8080";
     }
+
+    private static string CheckKey(string password) =>
+        "check:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(password)));
 
     public static string LanAddress()
     {

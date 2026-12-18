@@ -1,12 +1,5 @@
 ﻿using System.Collections.ObjectModel;
 using System.Net.WebSockets;
-using System.Security.Cryptography;
-using System.Text;
-using System.Text.Json;
-using Microsoft.Maui;
-using Microsoft.Maui.Controls.Shapes;
-using Microsoft.Maui.Dispatching;
-using Microsoft.Maui.Graphics;
 using SigeonPex___MAUI_Projekt_Grupowy.Services;
 using SigeonPex___MAUI_Projekt_Grupowy.ViewModels;
 
@@ -16,22 +9,16 @@ public record RuleRow(string Symbol, string Text);
 
 public partial class MainPage : ContentPage
 {
-    private const int Attempts = 6;
-    private const int WordLength = 5;
     private static readonly TimeSpan TypingHold = TimeSpan.FromSeconds(2.5);
     private static readonly TimeSpan TypingEvery = TimeSpan.FromSeconds(1.5);
 
-    private static readonly Color CorrectColor = Color.FromArgb("#6AAA64");
-    private static readonly Color PresentColor = Color.FromArgb("#C9B458");
-    private static readonly Color AbsentColor = Color.FromArgb("#787C7E");
-
     private readonly GameClient _game;
+    private readonly string _room;
     private readonly MainViewModel _vm = new();
     private readonly ObservableCollection<RuleRow> _mainRules = new();
     private readonly ObservableCollection<RuleRow> _sandboxRules = new();
-    private readonly Border[,] _tiles = new Border[Attempts, WordLength];
-    private readonly Label[,] _letters = new Label[Attempts, WordLength];
-    private readonly Dictionary<string, Button> _keys = new();
+    private readonly WordleBoard _board;
+    private readonly DateTime _startedAt = DateTime.UtcNow;
     private IDispatcherTimer? _timer;
     private WordleView? _wordle;
     private DateTime _wordleAt;
@@ -40,8 +27,6 @@ public partial class MainPage : ContentPage
     private DateTime _lastTypingSent;
     private bool _applyingRemote;
     private int _ruleTotal = 46;
-    private readonly string _room;
-    private readonly DateTime _startedAt = DateTime.UtcNow;
     private int _count = 1;
 
     public MainPage(GameClient game, string room)
@@ -50,19 +35,21 @@ public partial class MainPage : ContentPage
         _game = game;
         _room = room;
         BindingContext = _vm;
-        ToolbarItems.Add(new ToolbarItem
+        _board = new WordleBoard(BoardHost, KeyboardHost, OnKey);
+
+        var settings = new ToolbarItem
         {
-            Text = "⚙",
+            Text = "Ustawienia",
+            IconImageSource = "ion_settings_outline.png",
             Order = ToolbarItemOrder.Primary,
             Priority = 0,
-            Command = new Command(async () => await Navigation.PushAsync(new SettingsPage())),
-        });
+        };
+        settings.Clicked += async (_, _) => await Navigation.PushAsync(new SettingsPage());
+        ToolbarItems.Add(settings);
+
         BindableLayout.SetItemsSource(MainRules, _mainRules);
         BindableLayout.SetItemsSource(SandboxRules, _sandboxRules);
-        BuildBoard();
-        BuildKeyboard();
         RenderWordle();
-        UpdateEnabled();
     }
 
     protected override void OnAppearing()
@@ -124,11 +111,6 @@ public partial class MainPage : ContentPage
         {
             case "state":
                 ApplyPassword(message.Password ?? "");
-                if (message.Check is not null)
-                {
-                    ShowMainCheck(message.Check);
-                }
-
                 if (message.Wordle is not null)
                 {
                     ApplyWordle(message.Wordle);
@@ -137,18 +119,6 @@ public partial class MainPage : ContentPage
                 break;
             case "password":
                 ApplyPassword(message.Password ?? "");
-                if (message.Check is not null)
-                {
-                    ShowMainCheck(message.Check);
-                }
-
-                break;
-            case "check":
-                if (message.Check is not null)
-                {
-                    ShowMainCheck(message.Check);
-                }
-
                 break;
             case "draft":
                 ApplyDraft(message.Text ?? "");
@@ -171,6 +141,11 @@ public partial class MainPage : ContentPage
             case "error":
                 WordleStatusLabel.Text = message.Text ?? "";
                 break;
+        }
+
+        if (message.Check is not null && message.Type is "state" or "password" or "check")
+        {
+            ShowMainCheck(message.Check);
         }
 
         UpdateEnabled();
@@ -237,11 +212,11 @@ public partial class MainPage : ContentPage
             try
             {
                 var result = await _game.CheckAsync(password, CancellationToken.None);
-                SaveCache(password, result);
+                AppSettings.SaveCheck(password, result);
                 FillRules(_sandboxRules, result);
                 SandboxSource.Text = "Wynik z serwera.";
             }
-            catch (HttpRequestException) when (LoadCache(password) is { } cached)
+            catch (HttpRequestException) when (AppSettings.LoadCheck(password) is { } cached)
             {
                 FillRules(_sandboxRules, cached);
                 SandboxSource.Text = "Brak sieci: wynik z pamięci tego urządzenia.";
@@ -251,23 +226,26 @@ public partial class MainPage : ContentPage
 
     private void OnKey(string value)
     {
-        if (value == "ENTER")
-        {
-            _ = SubmitGuessAsync();
-            return;
-        }
-
         var current = WordleInput.Text ?? "";
-        if (value == "BACK")
+        switch (value)
         {
-            if (current.Length > 0)
-            {
-                WordleInput.Text = current[..^1];
-            }
-        }
-        else if (current.Length < WordLength)
-        {
-            WordleInput.Text = current + value;
+            case "ENTER":
+                _ = SubmitGuessAsync();
+                break;
+            case "BACK":
+                if (current.Length > 0)
+                {
+                    WordleInput.Text = current[..^1];
+                }
+
+                break;
+            default:
+                if (current.Length < WordleBoard.WordLength)
+                {
+                    WordleInput.Text = current + value;
+                }
+
+                break;
         }
     }
 
@@ -279,7 +257,7 @@ public partial class MainPage : ContentPage
             return;
         }
 
-        if (WordleInput.Text?.Length != WordLength)
+        if (WordleInput.Text?.Length != WordleBoard.WordLength)
         {
             WordleStatusLabel.Text = "Słowo musi mieć 5 liter.";
             return;
@@ -312,11 +290,6 @@ public partial class MainPage : ContentPage
 
     private void ApplyDraft(string text)
     {
-        if (WordleInput.Text == text)
-        {
-            return;
-        }
-
         WithRemote(() => WordleInput.Text = text);
         RenderWordle();
     }
@@ -327,7 +300,6 @@ public partial class MainPage : ContentPage
         _wordleAt = DateTime.UtcNow;
         ScheduleLabel.Text = BuildSchedule(view.SecondsLeft);
         ApplyDraft(view.Draft);
-        RenderWordle();
         RefreshClock();
     }
 
@@ -364,25 +336,16 @@ public partial class MainPage : ContentPage
 
     private async void OnRefreshing(object? sender, EventArgs e)
     {
-        try
+        if (_game.IsConnected)
         {
-            if (_game.IsConnected)
-            {
-                await _game.RequestSyncAsync(CancellationToken.None);
-            }
-            else
-            {
-                await ConnectRoomAsync();
-            }
+            await _vm.RunAsync(() => _game.RequestSyncAsync(CancellationToken.None));
         }
-        catch (Exception ex)
+        else
         {
-            _vm.StatusText = MainViewModel.Describe(ex);
+            await ConnectRoomAsync();
         }
-        finally
-        {
-            Refresher.IsRefreshing = false;
-        }
+
+        Refresher.IsRefreshing = false;
     }
 
     private static Color ThresholdColor(double ratio) => ratio switch
@@ -399,163 +362,9 @@ public partial class MainPage : ContentPage
         return "Kolejne słowa o: " + string.Join(", ", times);
     }
 
-    private static string CacheKey(string password) =>
-        "check:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(password)));
-
-    private static void SaveCache(string password, CheckResponse result) =>
-        Preferences.Default.Set(CacheKey(password), JsonSerializer.Serialize(result));
-
-    private static CheckResponse? LoadCache(string password)
-    {
-        var raw = Preferences.Default.Get(CacheKey(password), "");
-        return raw.Length == 0 ? null : JsonSerializer.Deserialize<CheckResponse>(raw);
-    }
-
-    private void BuildBoard()
-    {
-        var grid = new Grid { RowSpacing = 6, ColumnSpacing = 6 };
-        for (var col = 0; col < WordLength; col++)
-        {
-            grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
-        }
-
-        for (var row = 0; row < Attempts; row++)
-        {
-            grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-            for (var col = 0; col < WordLength; col++)
-            {
-                var letter = new Label
-                {
-                    FontAttributes = FontAttributes.Bold,
-                    FontSize = 22,
-                    HorizontalTextAlignment = TextAlignment.Center,
-                    VerticalTextAlignment = TextAlignment.Center,
-                };
-                var tile = new Border
-                {
-                    StrokeThickness = 2,
-                    StrokeShape = new RoundRectangle { CornerRadius = 4 },
-                    Stroke = Colors.Gray,
-                    WidthRequest = 52,
-                    HeightRequest = 52,
-                    Content = letter,
-                };
-                _letters[row, col] = letter;
-                _tiles[row, col] = tile;
-                grid.Add(tile, col, row);
-            }
-        }
-
-        BoardHost.Content = grid;
-    }
-
-    private void BuildKeyboard()
-    {
-        string[] rows = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"];
-        for (var i = 0; i < rows.Length; i++)
-        {
-            var keys = rows[i]
-                .Select(ch => (Label: ch.ToString(), Value: ch.ToString().ToLowerInvariant(), Span: 1.0))
-                .ToList();
-            if (i == rows.Length - 1)
-            {
-                keys.Insert(0, ("Zgadnij", "ENTER", 1.8));
-                keys.Add(("⌫", "BACK", 1.2));
-            }
-
-            var grid = new Grid { ColumnSpacing = 4 };
-            foreach (var key in keys)
-            {
-                grid.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(key.Span, GridUnitType.Star)));
-            }
-
-            for (var col = 0; col < keys.Count; col++)
-            {
-                var key = keys[col];
-                var button = new Button
-                {
-                    Text = key.Label,
-                    FontSize = 13,
-                    Padding = new Thickness(0),
-                    HeightRequest = 44,
-                    CornerRadius = 6,
-                    IsEnabled = false,
-                };
-                var value = key.Value;
-                button.Clicked += (_, _) => OnKey(value);
-                _keys[value] = button;
-                grid.Add(button, col);
-            }
-
-            KeyboardHost.Add(grid);
-        }
-    }
-
     private void RenderWordle()
     {
-        var guesses = _wordle?.Guesses ?? new List<GuessResult>();
-        var draft = (WordleInput.Text ?? "").ToUpperInvariant();
-        var best = new Dictionary<char, string>();
-        var text = TextColorForTheme();
-
-        for (var row = 0; row < Attempts; row++)
-        {
-            for (var col = 0; col < WordLength; col++)
-            {
-                var letter = _letters[row, col];
-                var tile = _tiles[row, col];
-                letter.TextColor = text;
-                if (row < guesses.Count)
-                {
-                    var guess = guesses[row];
-                    var color = ColorFor(guess.Marks[col]);
-                    letter.Text = guess.Word[col].ToString().ToUpperInvariant();
-                    letter.TextColor = Colors.White;
-                    tile.BackgroundColor = color;
-                    tile.Stroke = color;
-                }
-                else if (row == guesses.Count && col < draft.Length)
-                {
-                    letter.Text = draft[col].ToString();
-                    tile.BackgroundColor = Colors.Transparent;
-                    tile.Stroke = Colors.DimGray;
-                }
-                else
-                {
-                    letter.Text = "";
-                    tile.BackgroundColor = Colors.Transparent;
-                    tile.Stroke = Colors.Gray;
-                }
-            }
-        }
-
-        foreach (var guess in guesses)
-        {
-            for (var i = 0; i < guess.Word.Length; i++)
-            {
-                var ch = guess.Word[i];
-                var mark = guess.Marks[i];
-                if (!best.TryGetValue(ch, out var current) || Rank(mark) > Rank(current))
-                {
-                    best[ch] = mark;
-                }
-            }
-        }
-
-        foreach (var (value, button) in _keys)
-        {
-            if (value.Length == 1 && best.TryGetValue(value[0], out var mark))
-            {
-                button.BackgroundColor = ColorFor(mark);
-                button.TextColor = Colors.White;
-            }
-            else
-            {
-                button.BackgroundColor = null;
-                button.TextColor = text;
-            }
-        }
-
+        _board.Render(_wordle?.Guesses ?? [], WordleInput.Text ?? "");
         WordleStatusLabel.Text = _wordle switch
         {
             { Solved: true, Answer: not null } w => $"Rozwiązane! Słowo to {w.Answer.ToUpperInvariant()}.",
@@ -589,14 +398,11 @@ public partial class MainPage : ContentPage
     private void UpdateEnabled()
     {
         var connected = _game.IsConnected;
-        var open = connected && _wordle is { Solved: false, Failed: false } or null;
+        var open = connected && _wordle is null or { Solved: false, Failed: false };
         MainEditor.IsEnabled = connected;
         PromoteButton.IsEnabled = connected;
         WordleInput.IsEnabled = open;
-        foreach (var key in _keys.Values)
-        {
-            key.IsEnabled = open;
-        }
+        _board.SetKeysEnabled(open);
     }
 
     private void NotifyTyping(string field)
@@ -645,22 +451,5 @@ public partial class MainPage : ContentPage
     }
 
     private static string Clean(string? text) =>
-        new((text ?? "").ToLowerInvariant().Where(ch => ch is >= 'a' and <= 'z').Take(WordLength).ToArray());
-
-    private static Color ColorFor(string mark) => mark switch
-    {
-        "correct" => CorrectColor,
-        "present" => PresentColor,
-        _ => AbsentColor,
-    };
-
-    private static int Rank(string mark) => mark switch
-    {
-        "correct" => 3,
-        "present" => 2,
-        _ => 1,
-    };
-
-    private static Color TextColorForTheme() =>
-        Application.Current?.RequestedTheme == AppTheme.Dark ? Colors.White : Colors.Black;
+        new((text ?? "").ToLowerInvariant().Where(ch => ch is >= 'a' and <= 'z').Take(WordleBoard.WordLength).ToArray());
 }
