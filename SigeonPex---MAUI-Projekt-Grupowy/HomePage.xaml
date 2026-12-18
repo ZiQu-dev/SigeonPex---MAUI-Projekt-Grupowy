@@ -1,13 +1,28 @@
 <ContentPage
     x:Class="SigeonPex___MAUI_Projekt_Grupowy.HomePage"
+    xmlns:controls="clr-namespace:SigeonPex___MAUI_Projekt_Grupowy.Controls"
     Title="Password Game">
 
-    <VerticalStackLayout Padding="24" Spacing="16" VerticalOptions="Center">
-        <Label Text="Password Game" Style="{StaticResource Headline}" HorizontalTextAlignment="Center" />
-        <Label Text="Wybierz tryb" FontSize="15" Opacity="0.7" HorizontalTextAlignment="Center" />
-        <Button Text="Solo" Clicked="OnSoloClicked" />
-        <Button Text="Multiplayer" Clicked="OnMultiplayerClicked" />
-        <Button Text="Ustawienia" Clicked="OnSettingsClicked" />
+    <VerticalStackLayout Padding="16" Spacing="28" VerticalOptions="Center">
+        <VerticalStackLayout Spacing="6">
+            <Label Text="Password Game" Style="{StaticResource Headline}" FontSize="40" />
+            <Label Text="Wspólne hasło i Wordle. Graj sam albo z innymi." Style="{StaticResource Helper}" FontSize="16" />
+        </VerticalStackLayout>
+
+        <VerticalStackLayout Spacing="12">
+            <controls:MenuTile Title="Graj solo"
+                               Description="Hasło tylko dla Ciebie, bez czekania na innych."
+                               IconSource="ion_person_outline.png"
+                               Clicked="OnSoloClicked" />
+            <controls:MenuTile Title="Multiplayer"
+                               Description="Utwórz pokój albo dołącz po adresie IP i kodzie."
+                               IconSource="ion_people_outline.png"
+                               Clicked="OnMultiplayerClicked" />
+            <controls:MenuTile Title="Ustawienia"
+                               Description="Adres serwera i zapamiętane wyniki."
+                               IconSource="ion_settings_outline.png"
+                               Clicked="OnSettingsClicked" />
+        </VerticalStackLayout>
     </VerticalStackLayout>
 
 </ContentPage>

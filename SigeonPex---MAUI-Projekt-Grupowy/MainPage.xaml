@@ -1,12 +1,13 @@
 ﻿<ContentPage
     x:Class="SigeonPex___MAUI_Projekt_Grupowy.MainPage"
+    xmlns:controls="clr-namespace:SigeonPex___MAUI_Projekt_Grupowy.Controls"
     Title="Password Game">
 
     <ContentPage.Resources>
         <ResourceDictionary>
             <DataTemplate x:Key="RuleTemplate">
                 <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" Padding="0,4">
-                    <Label Grid.Column="0" Text="{Binding Symbol}" FontAttributes="Bold" />
+                    <Label Grid.Column="0" Text="{Binding Symbol}" FontFamily="OpenSansSemibold" />
                     <Label Grid.Column="1" Text="{Binding Text}" LineBreakMode="WordWrap" />
                 </Grid>
             </DataTemplate>
@@ -15,49 +16,84 @@
 
     <RefreshView x:Name="Refresher" Refreshing="OnRefreshing">
     <ScrollView>
-        <VerticalStackLayout Padding="16" Spacing="10">
+        <VerticalStackLayout Padding="16" Spacing="24">
 
-            <Label x:Name="GameStatusLabel" FontSize="14" HorizontalTextAlignment="Center" />
-            <Label x:Name="GameTimerLabel" FontSize="13" Opacity="0.7" HorizontalTextAlignment="Center" />
-            <Label Text="{Binding StatusText}" FontSize="13" Opacity="0.7" HorizontalTextAlignment="Center" />
-            <ActivityIndicator IsRunning="{Binding IsBusy}" IsVisible="{Binding IsBusy}" HorizontalOptions="Center" />
+            <Border Style="{StaticResource Card}">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" RowDefinitions="Auto,Auto" RowSpacing="8">
+                    <VerticalStackLayout Grid.Column="0" Grid.Row="0" Spacing="6" VerticalOptions="Center">
+                        <Border Style="{StaticResource Pill}">
+                            <Label x:Name="GameStatusLabel" FontFamily="OpenSansSemibold" FontSize="14" />
+                        </Border>
+                        <Label Text="{Binding StatusText}" Style="{StaticResource Helper}" />
+                    </VerticalStackLayout>
+                    <HorizontalStackLayout Grid.Column="1" Grid.Row="0" Spacing="6" VerticalOptions="Center">
+                        <Image Source="ion_time_outline.png" WidthRequest="18" HeightRequest="18" VerticalOptions="Center" />
+                        <Label x:Name="GameTimerLabel" FontFamily="OpenSansSemibold" FontSize="18" VerticalOptions="Center" />
+                    </HorizontalStackLayout>
+                    <ActivityIndicator Grid.ColumnSpan="2" Grid.Row="1" IsRunning="{Binding IsBusy}" IsVisible="{Binding IsBusy}" HorizontalOptions="Start" />
+                </Grid>
+            </Border>
 
-            <Label Text="Wordle" Style="{StaticResource SubHeadline}" />
-            <Label x:Name="WordleTimerLabel" FontSize="13" Opacity="0.7" HorizontalTextAlignment="Center" />
-            <Label x:Name="ScheduleLabel" FontSize="13" Opacity="0.7" HorizontalTextAlignment="Center" />
-            <ContentView x:Name="BoardHost" HorizontalOptions="Center" />
-            <Label x:Name="WordleStatusLabel" FontAttributes="Bold" HorizontalTextAlignment="Center" />
-            <Entry x:Name="WordleInput"
-                   Placeholder="Wpisz słowo"
-                   MaxLength="5"
-                   IsEnabled="False"
-                   HorizontalTextAlignment="Center"
-                   FontAttributes="Bold"
-                   TextChanged="OnWordleInputChanged"
-                   Completed="OnWordleSubmit" />
-            <Label x:Name="WordleTypingLabel" FontSize="13" Opacity="0.7" IsVisible="False" HorizontalTextAlignment="Center" />
-            <VerticalStackLayout x:Name="KeyboardHost" Spacing="6" />
+            <VerticalStackLayout Spacing="12">
+                <controls:SectionHeader Title="Wordle" IconSource="ion_grid_outline.png" />
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="12">
+                        <Label x:Name="WordleTimerLabel" Style="{StaticResource Helper}" HorizontalTextAlignment="Center" />
+                        <Label x:Name="ScheduleLabel" Style="{StaticResource Helper}" HorizontalTextAlignment="Center" />
+                        <ContentView x:Name="BoardHost" HorizontalOptions="Center" />
+                        <Label x:Name="WordleStatusLabel" FontFamily="OpenSansSemibold" HorizontalTextAlignment="Center" />
+                        <Border Style="{StaticResource Field}" WidthRequest="200" HorizontalOptions="Center">
+                            <Entry x:Name="WordleInput"
+                                   Placeholder="Wpisz słowo"
+                                   MaxLength="5"
+                                   IsEnabled="False"
+                                   HorizontalTextAlignment="Center"
+                                   FontFamily="OpenSansSemibold"
+                                   TextChanged="OnWordleInputChanged"
+                                   Completed="OnWordleSubmit" />
+                        </Border>
+                        <Label x:Name="WordleTypingLabel" Style="{StaticResource Helper}" IsVisible="False" HorizontalTextAlignment="Center" />
+                        <VerticalStackLayout x:Name="KeyboardHost" Spacing="6" />
+                    </VerticalStackLayout>
+                </Border>
+            </VerticalStackLayout>
 
-            <Label Text="Hasło wspólne" Style="{StaticResource SubHeadline}" />
-            <Editor x:Name="MainEditor"
-                    Placeholder="Piszcie razem"
-                    AutoSize="TextChanges"
-                    IsEnabled="False"
-                    TextChanged="OnMainTextChanged" />
-            <Label x:Name="MainTypingLabel" FontSize="13" Opacity="0.7" IsVisible="False" />
-            <ProgressBar x:Name="RuleBar" Progress="0" />
-            <Label x:Name="MainVerdict" FontSize="13" />
-            <Label x:Name="NextGoalLabel" FontSize="13" FontAttributes="Bold" />
-            <VerticalStackLayout x:Name="MainRules" BindableLayout.ItemTemplate="{StaticResource RuleTemplate}" />
+            <VerticalStackLayout Spacing="12">
+                <controls:SectionHeader Title="Hasło wspólne" IconSource="ion_key_outline.png" />
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="12">
+                        <Border Style="{StaticResource Field}">
+                            <Editor x:Name="MainEditor"
+                                    Placeholder="Piszcie razem"
+                                    AutoSize="TextChanges"
+                                    IsEnabled="False"
+                                    TextChanged="OnMainTextChanged" />
+                        </Border>
+                        <Label x:Name="MainTypingLabel" Style="{StaticResource Helper}" IsVisible="False" />
+                        <ProgressBar x:Name="RuleBar" Progress="0" />
+                        <Label x:Name="MainVerdict" />
+                        <Label x:Name="NextGoalLabel" FontFamily="OpenSansSemibold" />
+                        <VerticalStackLayout x:Name="MainRules" BindableLayout.ItemTemplate="{StaticResource RuleTemplate}" />
+                    </VerticalStackLayout>
+                </Border>
+            </VerticalStackLayout>
 
-            <Label Text="Piaskownica" Style="{StaticResource SubHeadline}" />
-            <Label Text="Testujesz tu hasło tylko u siebie. Wspólne zmieni się dopiero po „Zastąp”."
-                   FontSize="13" Opacity="0.7" />
-            <Entry x:Name="SandboxEntry" Placeholder="Wypróbuj hasło" />
-            <Button Text="Sprawdź" Clicked="OnSandboxCheckClicked" />
-            <Label x:Name="SandboxSource" FontSize="13" Opacity="0.7" />
-            <Button x:Name="PromoteButton" Text="Zastąp hasło wspólne" Clicked="OnSandboxPromoteClicked" IsEnabled="False" />
-            <VerticalStackLayout x:Name="SandboxRules" BindableLayout.ItemTemplate="{StaticResource RuleTemplate}" />
+            <VerticalStackLayout Spacing="12">
+                <controls:SectionHeader Title="Piaskownica" IconSource="ion_flask_outline.png" />
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="12">
+                        <Label Text="Testujesz tu hasło tylko u siebie. Wspólne zmieni się dopiero po „Zastąp”."
+                               Style="{StaticResource Helper}" />
+                        <Border Style="{StaticResource Field}">
+                            <Entry x:Name="SandboxEntry" Placeholder="Wypróbuj hasło" />
+                        </Border>
+                        <Button Text="Sprawdź" Style="{StaticResource PrimaryButton}" Clicked="OnSandboxCheckClicked" />
+                        <Label x:Name="SandboxSource" Style="{StaticResource Helper}" />
+                        <Button x:Name="PromoteButton" Text="Zastąp hasło wspólne" Clicked="OnSandboxPromoteClicked" IsEnabled="False" />
+                        <VerticalStackLayout x:Name="SandboxRules" BindableLayout.ItemTemplate="{StaticResource RuleTemplate}" />
+                    </VerticalStackLayout>
+                </Border>
+            </VerticalStackLayout>
 
         </VerticalStackLayout>
     </ScrollView>

@@ -1,15 +1,30 @@
 <ContentPage
     x:Class="SigeonPex___MAUI_Projekt_Grupowy.SettingsPage"
+    xmlns:controls="clr-namespace:SigeonPex___MAUI_Projekt_Grupowy.Controls"
     Title="Ustawienia">
 
-    <VerticalStackLayout Padding="16" Spacing="12">
-        <Label Text="Adres serwera" Style="{StaticResource SubHeadline}" />
-        <Entry x:Name="ServerEntry" Placeholder="http://192.168.1.10:8080" Keyboard="Url" />
-        <Button Text="Zapisz" Clicked="OnSaveClicked" />
-        <Label x:Name="SaveLabel" FontSize="13" Opacity="0.7" />
+    <VerticalStackLayout Padding="16" Spacing="24">
 
-        <Label Text="Dane" Style="{StaticResource SubHeadline}" />
-        <Button Text="Wyczyść zapamiętane wyniki" Clicked="OnClearClicked" />
+        <VerticalStackLayout Spacing="12">
+            <controls:SectionHeader Title="Adres serwera" IconSource="ion_link_outline.png" />
+            <Border Style="{StaticResource Card}">
+                <VerticalStackLayout Spacing="12">
+                    <Border Style="{StaticResource Field}">
+                        <Entry x:Name="ServerEntry" Placeholder="http://192.168.1.10:8080" Keyboard="Url" />
+                    </Border>
+                    <Button Text="Zapisz adres" Style="{StaticResource PrimaryButton}" Clicked="OnSaveClicked" />
+                    <Label x:Name="SaveLabel" Style="{StaticResource Helper}" />
+                </VerticalStackLayout>
+            </Border>
+        </VerticalStackLayout>
+
+        <VerticalStackLayout Spacing="12">
+            <controls:SectionHeader Title="Dane" IconSource="ion_refresh_outline.png" />
+            <Border Style="{StaticResource Card}">
+                <Button Text="Wyczyść zapamiętane wyniki" Clicked="OnClearClicked" />
+            </Border>
+        </VerticalStackLayout>
+
     </VerticalStackLayout>
 
 </ContentPage>

@@ -1,21 +1,42 @@
 <ContentPage
     x:Class="SigeonPex___MAUI_Projekt_Grupowy.MultiplayerPage"
+    xmlns:controls="clr-namespace:SigeonPex___MAUI_Projekt_Grupowy.Controls"
     Title="Multiplayer">
 
     <ScrollView>
-        <VerticalStackLayout Padding="16" Spacing="12">
+        <VerticalStackLayout Padding="16" Spacing="24">
 
-            <Label Text="Utwórz pokój" Style="{StaticResource SubHeadline}" />
-            <Button x:Name="CreateButton" Text="Utwórz pokój" Clicked="OnCreateClicked" />
-            <Label x:Name="AddressLabel" FontSize="15" />
-            <Label x:Name="RoomCodeLabel" FontSize="15" FontAttributes="Bold" />
-            <Label x:Name="WaitLabel" FontSize="13" Opacity="0.7" />
+            <VerticalStackLayout Spacing="12">
+                <controls:SectionHeader Title="Utwórz pokój" IconSource="ion_add_circle_outline.png" />
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="12">
+                        <Button x:Name="CreateButton" Text="Utwórz pokój" Style="{StaticResource PrimaryButton}" Clicked="OnCreateClicked" />
+                        <Border Style="{StaticResource Field}" Padding="16,12">
+                            <VerticalStackLayout Spacing="4">
+                                <Label x:Name="AddressLabel" Style="{StaticResource BigValue}" FontSize="24" />
+                                <Label x:Name="RoomCodeLabel" Style="{StaticResource BigValue}" FontSize="24" />
+                            </VerticalStackLayout>
+                        </Border>
+                        <Label x:Name="WaitLabel" Style="{StaticResource Helper}" />
+                    </VerticalStackLayout>
+                </Border>
+            </VerticalStackLayout>
 
-            <Label Text="Dołącz do pokoju" Style="{StaticResource SubHeadline}" />
-            <Entry x:Name="IpEntry" Placeholder="Adres IP, np. 192.168.1.10" Keyboard="Url" />
-            <Entry x:Name="JoinCodeEntry" Placeholder="Kod pokoju" />
-            <Button Text="Dołącz" Clicked="OnJoinClicked" />
-            <Label x:Name="ErrorLabel" FontSize="13" TextColor="#D9534F" />
+            <VerticalStackLayout Spacing="12">
+                <controls:SectionHeader Title="Dołącz do pokoju" IconSource="ion_enter_outline.png" />
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="12">
+                        <Border Style="{StaticResource Field}">
+                            <Entry x:Name="IpEntry" Placeholder="Adres IP, np. 192.168.1.10" Keyboard="Url" />
+                        </Border>
+                        <Border Style="{StaticResource Field}">
+                            <Entry x:Name="JoinCodeEntry" Placeholder="Kod pokoju" />
+                        </Border>
+                        <Button Text="Dołącz" Style="{StaticResource PrimaryButton}" Clicked="OnJoinClicked" />
+                        <Label x:Name="ErrorLabel" Style="{StaticResource ErrorText}" />
+                    </VerticalStackLayout>
+                </Border>
+            </VerticalStackLayout>
 
         </VerticalStackLayout>
     </ScrollView>
